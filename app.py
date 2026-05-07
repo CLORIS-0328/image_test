@@ -908,6 +908,26 @@ def my_posts():
     return jsonify(mine)
 
 
+@app.route("/api/community/posts/by-panorama", methods=["GET"])
+def community_posts_by_panorama():
+    panorama_url = request.args.get("panorama_url", "").strip()
+    if not panorama_url:
+        return jsonify({"error": "请提供 panorama_url 参数"}), 400
+
+    from urllib.parse import urlparse
+    parsed = urlparse(panorama_url)
+    path = parsed.path if parsed.path else panorama_url
+
+    posts = _load_json(POSTS_FILE, [])
+    matched = [p for p in posts if p.get("original_pano", "") == path]
+
+    return jsonify({
+        "panorama_url": path,
+        "posts": matched,
+        "count": len(matched)
+    })
+
+
 # ═══════════════════════════════════════════
 #  Projects (background generation)
 # ═══════════════════════════════════════════

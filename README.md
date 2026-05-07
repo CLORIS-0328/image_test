@@ -69,7 +69,69 @@ python app.py
 | `/api/convert` | POST | JSON: `{"url":"图片URL"}` → 下载并转为 JPG |
 | `/api/panorama/upload` | POST | 上传全景图，返回本地 URL |
 | `/api/map/points` | GET | 返回 166 个校园实景点的 `[{id, lat, lon, image_url}]` |
+| `/api/community/posts` | GET | 社区帖子列表，支持 `?page=&per_page=` 分页 |
+| `/api/community/posts` | POST | 创建社区帖子（需登录） |
+| `/api/community/posts/<id>` | PUT | 更新帖子图片（需作者本人） |
+| `/api/community/posts/<id>` | DELETE | 删除帖子（需管理员） |
+| `/api/community/posts/<id>/like` | POST | 点赞（需登录） |
+| `/api/community/posts/<id>/unlike` | POST | 取消点赞（需登录） |
+| `/api/community/posts/by-panorama` | GET | 按全景图 URL 查询社区作品 `?panorama_url=...`（无需登录） |
+| `/api/community/my-posts` | GET | 当前用户的帖子（需登录） |
 | `/panorama_images/<path>` | GET | 直接访问全景图片文件 |
+
+### 外部项目对接：按全景图查询社区作品
+
+外部项目可通过 `GET /api/community/posts/by-panorama` 接口，传入校园全景图的 URL，获取该场景下所有社区设计作品。
+
+```
+GET /api/community/posts/by-panorama?panorama_url=/panorama_images/panorama_images_ZWCZZTYBJ9/12.jpg
+```
+
+**参数：**
+
+| 参数 | 必填 | 说明 |
+|------|------|------|
+| `panorama_url` | 是 | 全景图路径或完整 URL（后端自动提取路径部分） |
+
+**返回：**
+
+```json
+{
+  "panorama_url": "/panorama_images/panorama_images_ZWCZZTYBJ9/12.jpg",
+  "posts": [
+    {
+      "id": "uuid",
+      "author": "username",
+      "prompt": "生成提示词",
+      "image_url": "/static/converted/xxx.jpg",
+      "original_pano": "/panorama_images/.../12.jpg",
+      "point_id": "5f096ea14788",
+      "selections": {},
+      "timestamp": 1777968752.86,
+      "likes": 0
+    }
+  ],
+  "count": 1
+}
+```
+
+- 无匹配时 `posts` 为空数组，`count` 为 0
+- 无需登录认证，直接 GET 即可
+
+**调用示例：**
+
+```python
+import requests
+resp = requests.get("http://<host>:5000/api/community/posts/by-panorama",
+                     params={"panorama_url": "/panorama_images/panorama_images_ZWCZZTYBJ9/12.jpg"})
+for post in resp.json()["posts"]:
+    print(post["image_url"])
+```
+
+```javascript
+const params = new URLSearchParams({ panorama_url: "/panorama_images/..." });
+const { posts } = await fetch(`/api/community/posts/by-panorama?${params}`).then(r => r.json());
+```
 
 ### 关键设计决策
 
