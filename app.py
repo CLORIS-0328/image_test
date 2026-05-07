@@ -33,6 +33,7 @@ os.makedirs(DATA_DIR, exist_ok=True)
 USERS_FILE = os.path.join(DATA_DIR, "users.json")
 POSTS_FILE = os.path.join(DATA_DIR, "community_posts.json")
 PROJECTS_FILE = os.path.join(DATA_DIR, "projects.json")
+SURVEYS_FILE = os.path.join(DATA_DIR, "surveys.json")
 DATA_LOCK = threading.Lock()
 
 def _load_json(path, default):
@@ -845,8 +846,44 @@ def auth_me():
     if session.get("username"):
         users = _load_json(USERS_FILE, {})
         u = users.get(session["username"], {})
-        return jsonify({"username": session["username"], "logged_in": True, "admin": u.get("admin", False)})
+        return jsonify({"username": session["username"], "logged_in": True, "admin": u.get("admin", False), "survey_completed": u.get("survey_completed", False)})
     return jsonify({"logged_in": False})
+
+
+@app.route("/api/survey", methods=["POST"])
+@_require_auth
+def submit_survey():
+    data = request.get_json() or {}
+    username = session["username"]
+
+    # Check if already completed
+    with DATA_LOCK:
+        users = _load_json(USERS_FILE, {})
+        u = users.get(username, {})
+        if u.get("survey_completed"):
+            return jsonify({"error": "您已完成问卷调查，无需重复提交"}), 409
+
+        u["survey_completed"] = True
+        _save_json(USERS_FILE, users)
+
+    survey_entry = {
+        "username": username,
+        "age": data.get("age", "").strip(),
+        "is_alumni": data.get("is_alumni", "").strip(),
+        "is_student": data.get("is_student", "").strip(),
+        "school_name": data.get("school_name", "").strip(),
+        "rating": data.get("rating", 0),
+        "suggestion_game": data.get("suggestion_game", "").strip(),
+        "suggestion_campus": data.get("suggestion_campus", "").strip(),
+        "submitted_at": __import__("datetime").datetime.now().isoformat()
+    }
+
+    with DATA_LOCK:
+        surveys = _load_json(SURVEYS_FILE, [])
+        surveys.append(survey_entry)
+        _save_json(SURVEYS_FILE, surveys)
+
+    return jsonify({"message": "感谢您的反馈！", "survey_completed": True})
 
 
 # ── Community Endpoints (server-side) ─────────────────────────

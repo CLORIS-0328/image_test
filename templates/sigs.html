@@ -572,6 +572,19 @@ html, body { height:100%; overflow-x:hidden; font-family:-apple-system,BlinkMacS
       <div class="gen-ring"></div>
       <div class="gen-timer" id="gen-timer">0s</div>
       <div class="gen-prompt-preview" id="gen-prompt-disp"></div>
+      <div id="gen-survey" style="display:none;text-align:left;width:100%;max-height:55vh;overflow-y:auto;padding:0 8px;">
+        <p style="text-align:center;font-size:16px;font-weight:600;margin-bottom:16px;">📋 问卷调查</p>
+        <p style="text-align:center;font-size:12px;color:rgba(255,255,255,.5);margin-bottom:16px;">感谢您使用本平台！请花1分钟填写以下问卷</p>
+        <div style="margin-bottom:10px;"><label style="font-size:12px;color:rgba(255,255,255,.7);">年龄</label><input type="number" id="sv-age" placeholder="请输入年龄" min="1" max="120" style="width:100%;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:10px;color:#fff;font-size:13px;font-family:inherit;outline:none;margin-top:4px;"></div>
+        <div style="margin-bottom:10px;"><label style="font-size:12px;color:rgba(255,255,255,.7);">是否校友</label><select id="sv-alumni" style="width:100%;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:10px;color:#fff;font-size:13px;font-family:inherit;outline:none;margin-top:4px;"><option value="">请选择</option><option value="yes">是</option><option value="no">否</option></select></div>
+        <div style="margin-bottom:10px;"><label style="font-size:12px;color:rgba(255,255,255,.7);">是否在校生</label><select id="sv-student" onchange="document.getElementById('sv-school-group').style.display=this.value==='yes'?'block':'none'" style="width:100%;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:10px;color:#fff;font-size:13px;font-family:inherit;outline:none;margin-top:4px;"><option value="">请选择</option><option value="yes">是</option><option value="no">否</option></select></div>
+        <div id="sv-school-group" style="display:none;margin-bottom:10px;"><label style="font-size:12px;color:rgba(255,255,255,.7);">学校名称</label><input type="text" id="sv-school" placeholder="请输入学校名称" style="width:100%;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:10px;color:#fff;font-size:13px;font-family:inherit;outline:none;margin-top:4px;"></div>
+        <div style="margin-bottom:10px;"><label style="font-size:12px;color:rgba(255,255,255,.7);">对本游戏的评分</label><div id="sv-stars" style="display:flex;gap:8px;margin-top:4px;font-size:24px;cursor:pointer;"><span onclick="setStarRating(1)">☆</span><span onclick="setStarRating(2)">☆</span><span onclick="setStarRating(3)">☆</span><span onclick="setStarRating(4)">☆</span><span onclick="setStarRating(5)">☆</span></div><input type="hidden" id="sv-rating" value="0"></div>
+        <div style="margin-bottom:10px;"><label style="font-size:12px;color:rgba(255,255,255,.7);">对本游戏的建议</label><textarea id="sv-suggestion-game" rows="2" placeholder="请输入您的建议（可选）" style="width:100%;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:10px;color:#fff;font-size:13px;font-family:inherit;outline:none;resize:none;margin-top:4px;"></textarea></div>
+        <div style="margin-bottom:12px;"><label style="font-size:12px;color:rgba(255,255,255,.7);">对清华大学深圳国际研究生院校园规划的建议</label><textarea id="sv-suggestion-campus" rows="2" placeholder="请输入您的建议（可选）" style="width:100%;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:10px;color:#fff;font-size:13px;font-family:inherit;outline:none;resize:none;margin-top:4px;"></textarea></div>
+        <button class="btn btn-primary btn-sm" onclick="submitSurvey()" style="width:100%;">提交问卷</button>
+        <button class="btn btn-outline btn-sm" onclick="skipSurvey()" style="width:100%;margin-top:6px;font-size:11px;opacity:.6;">跳过，以后再说</button>
+      </div>
       <button class="btn btn-outline btn-sm" id="gen-cancel-btn" onclick="cancelGeneration()" style="margin-top:8px;">取消</button>
     </div>
     <div id="gen-result-actions" style="display:none;margin-top:16px;text-align:center;">
@@ -990,14 +1003,19 @@ function compilePrompt(selections) {
 function resetGenOverlay() {
   try { var go = document.getElementById("gen-overlay"); go.classList.remove("show"); go.style.display = "none"; } catch(e) {}
   try { document.getElementById("gen-timer").textContent = "0s"; } catch(e) {}
-  try { document.getElementById("gen-prompt-disp").textContent = ""; } catch(e) {}
+  try { document.getElementById("gen-prompt-disp").textContent = ""; document.getElementById("gen-prompt-disp").style.display = ""; } catch(e) {}
   try { var cb = document.getElementById("gen-cancel-btn"); cb.style.display = ""; cb.textContent = "取消"; cb.onclick = cancelGeneration; } catch(e) {}
   try { document.getElementById("gen-result-actions").style.display = "none"; } catch(e) {}
+  try { document.getElementById("gen-survey").style.display = "none"; } catch(e) {}
+  try { document.querySelector("#gen-overlay .gen-ring").style.display = ""; } catch(e) {}
 }
 
 // When showing gen-overlay, use this instead of just adding class
 function showGenOverlay() {
   try { var go = document.getElementById("gen-overlay"); go.style.display = "flex"; go.classList.add("show"); } catch(e) {}
+  try { document.querySelector("#gen-overlay .gen-ring").style.display = ""; } catch(e) {}
+  try { document.getElementById("gen-prompt-disp").style.display = ""; } catch(e) {}
+  try { document.getElementById("gen-survey").style.display = "none"; } catch(e) {}
 }
 function safeSet(elId, prop, val) { try { document.getElementById(elId)[prop] = val; } catch(e) {} }
 function safeStyle(elId, prop, val) { try { document.getElementById(elId).style[prop] = val; } catch(e) {} }
@@ -1267,17 +1285,19 @@ async function startGeneration() {
     state.genProjectId = project.id;
     startProjectPolling(project.id);
 
-    // Update overlay to show background processing message
-    document.getElementById("gen-timer").textContent = "已在后台开始";
-    document.getElementById("gen-prompt-disp").innerHTML = `
-      <div style="text-align:center;line-height:1.8;">
-        <p style="font-size:15px;margin-bottom:8px;">🎨 新的场景生成过程需要 <b>3-5 分钟</b></p>
-        <p style="font-size:13px;color:rgba(255,255,255,.6);">你可以去其他场景继续创作，之后在<b>首页</b>找到你的历史项目</p>
-        <p style="font-size:13px;color:rgba(255,255,255,.6);">点击下方"返回首页"或关闭此窗口即可继续浏览</p>
-      </div>`;
-    document.getElementById("gen-cancel-btn").style.display = "";
-    document.getElementById("gen-cancel-btn").textContent = "返回首页";
-    document.getElementById("gen-cancel-btn").onclick = () => { resetGenOverlay(); navigate("welcome"); };
+    // Hide spinner, show completion or survey
+    try { document.querySelector("#gen-overlay .gen-ring").style.display = "none"; } catch(e) {}
+
+    // Check if user needs to complete survey (first generation only)
+    var needsSurvey = await checkAndShowSurvey();
+    if (needsSurvey) {
+      document.getElementById("gen-timer").textContent = "问卷";
+      document.getElementById("gen-prompt-disp").style.display = "none";
+      document.getElementById("gen-survey").style.display = "block";
+      document.getElementById("gen-cancel-btn").style.display = "none";
+    } else {
+      showGenCompletion();
+    }
   } catch(e) {
     resetGenOverlay(); try { document.getElementById("gen-cancel-btn").style.display = ""; } catch(e) {} alert("Request failed: "+e.message);
   }
@@ -1293,6 +1313,76 @@ function cancelGeneration() {
   resetGenOverlay();
   try { document.getElementById("gen-cancel-btn").style.display = ""; } catch(e) {}
 }
+
+function setStarRating(n) {
+  document.getElementById("sv-rating").value = n;
+  var stars = document.querySelectorAll("#sv-stars span");
+  for (var i = 0; i < stars.length; i++) {
+    stars[i].textContent = i < n ? "★" : "☆";
+    stars[i].style.color = i < n ? "#f59e0b" : "rgba(255,255,255,.3)";
+  }
+}
+
+async function submitSurvey() {
+  var age = document.getElementById("sv-age").value.trim();
+  if (!age) { alert("请填写年龄"); return; }
+
+  var rating = parseInt(document.getElementById("sv-rating").value) || 0;
+  var payload = {
+    age: age,
+    is_alumni: document.getElementById("sv-alumni").value,
+    is_student: document.getElementById("sv-student").value,
+    school_name: document.getElementById("sv-school").value.trim(),
+    rating: rating,
+    suggestion_game: document.getElementById("sv-suggestion-game").value.trim(),
+    suggestion_campus: document.getElementById("sv-suggestion-campus").value.trim()
+  };
+
+  try {
+    var resp = await fetch("/api/survey", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(payload)
+    });
+    var data = await resp.json();
+    if (!resp.ok) { alert(data.error||"提交失败"); return; }
+  } catch(e) { alert("问卷提交失败: "+e.message); return; }
+
+  // Hide survey, show normal completion message
+  document.getElementById("gen-survey").style.display = "none";
+  document.getElementById("gen-prompt-disp").style.display = "";
+  showGenCompletion();
+}
+
+function showGenCompletion() {
+  document.getElementById("gen-timer").textContent = "已在后台开始";
+  document.getElementById("gen-prompt-disp").innerHTML = `
+    <div style="text-align:center;line-height:1.8;">
+      <p style="font-size:15px;margin-bottom:8px;">🎨 新的场景生成过程需要 <b>3-5 分钟</b></p>
+      <p style="font-size:13px;color:rgba(255,255,255,.6);">你可以去其他场景继续创作，之后在<b>首页</b>找到你的历史项目</p>
+      <p style="font-size:13px;color:rgba(255,255,255,.6);">点击下方"返回首页"或关闭此窗口即可继续浏览</p>
+    </div>`;
+  document.getElementById("gen-cancel-btn").style.display = "";
+  document.getElementById("gen-cancel-btn").textContent = "返回首页";
+  document.getElementById("gen-cancel-btn").onclick = function() { resetGenOverlay(); navigate("welcome"); };
+}
+
+async function checkAndShowSurvey() {
+  try {
+    var resp = await fetch("/api/auth/me");
+    var user = await resp.json();
+    return !user.survey_completed;
+  } catch(e) { return false; }
+}
+
+function skipSurvey() {
+  document.getElementById("gen-survey").style.display = "none";
+  document.getElementById("gen-prompt-disp").style.display = "";
+  showGenCompletion();
+}
+
+window.setStarRating = setStarRating;
+window.submitSurvey = submitSurvey;
+window.skipSurvey = skipSurvey;
 
 function startProjectPolling(projectId) {
   if (state.activeProjects[projectId]?._timer) clearInterval(state.activeProjects[projectId]._timer);
