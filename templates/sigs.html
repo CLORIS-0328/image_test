@@ -1095,7 +1095,20 @@ function updateAgentPhase(phase, options) {
   const confirmDiv = document.getElementById("agent-confirm");
   const inputRow = document.getElementById("agent-input-row");
   const optsDiv = document.getElementById("agent-options");
-  optsDiv.innerHTML = "";  // No more option buttons
+
+  // Render option cards (skip confirm/revise - those have dedicated buttons)
+  optsDiv.innerHTML = "";
+  if (options && options.length > 0) {
+    var skipSet = {"确认并生成":1, "继续修改":1};
+    options.forEach(function(opt) {
+      if (skipSet[opt]) return;
+      var btn = document.createElement("button");
+      btn.textContent = opt;
+      btn.onclick = function() { handleAgentOption(opt); };
+      optsDiv.appendChild(btn);
+    });
+  }
+
   confirmDiv.style.display = "none";
 
   // Always show text input for free-text interaction
@@ -1127,6 +1140,7 @@ async function agentConfirm() {
     const data = await callAgent("confirm", "");
     state.compiledPrompt = data.final_prompt;
     state.systemPrompt = data.final_prompt;
+    state.designSummary = data.design_summary || "";
     renderAgentMessage(data.agent_text);
     startGenerationWithPrompt(data.final_prompt);
   } catch(e) { renderAgentMessage("❌ Confirm error: "+e.message); }
@@ -1242,7 +1256,7 @@ async function startGeneration() {
       formData.append("file", new File([blob], "panorama.jpg", {type:"image/jpeg"}));
     } catch(e) { console.warn("Could not attach panorama image:", e); }
   }
-  formData.append("design_summary", state.compiledPrompt||"");
+  formData.append("design_summary", state.designSummary||"");
 
   try {
     const resp = await fetch("/api/projects", { method:"POST", body:formData });

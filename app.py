@@ -509,20 +509,25 @@ SYSTEM_PROMPT = """你是"小清"，一个校园设计助手 Agent。你的任�
 
 - 如果用户选择「继续修改」，进入额外轮次：根据用户反馈调整概念，再次展示总结和确认按钮。
 
-## GOAL 标记（重要：所有值必须用英文填写）
-每轮回复末尾添加以下标记（JSON格式，单行，所有字段值用英文）：
-[GOAL:{"domain":"scene theme in English","style":"design style in English","elements":"specific elements in English","atmosphere":"atmosphere in English","special":"special requirements in English"}]
+## 输出格式（极其重要：必须严格返回以下JSON格式）
+你的整个回复必须是一个纯JSON对象，可直接用json.loads()解析。不要输出任何JSON之外的文字。
 
-- 第1轮填充 domain，其余字段为 null
-- 第2-4轮逐步填充 style、elements、atmosphere（用英文描述）
-- 第5轮填充 special 并完成所有字段（用英文描述）
-- 尚未确定的字段填 null
-- 此标记仅后端可见，玩家不会看到
+返回格式：
+{
+  "text": "你对用户说的话（中文，2-3句话，热情语气）。注意：不要在这里列出选项，选项会单独以卡片形式展示给用户。",
+  "options": ["选项1", "选项2", "选项3"],
+  "goal": {"domain": "英文描述或null", "style": "英文描述或null", "elements": "英文描述或null", "atmosphere": "英文描述或null", "special": "英文描述或null"}
+}
+
+字段说明：
+- text: 你对用户说的完整内容（中文），不要包含选项编号或列表。选项由options字段单独提供。
+- options: 字符串数组，3-5个选项（确认轮给["确认并生成", "继续修改"]）。每个选项简洁明了（10字以内）。
+- goal: 设计目标对象，所有值用英文填写。第1轮填domain其余null，第2-4轮逐步填充style/elements/atmosphere，第5轮填special并完成所有字段。尚未确定的字段填null。
 
 ## 限制
-- 每轮只给3-5个选项（除了确认轮给2个）
+- 每轮只给3-5个选项（确认轮给2个）
 - 用中文交流
-- 选项以列表形式给出，每个选项一行
+- 选项简洁明了，不要与text内容重复
 - 如果设计概念中需要添加学校名称元素，必须使用完整全称：「清华大学深圳国际研究生院」，不可缩写或省略
 - 全景图是360° equirectangular投影，生成图像时必须确保画面左右边缘完全无缝衔接（元素、色彩、光影在左边缘和右边缘处完美对应），避免出现画面割裂"""
 
@@ -547,8 +552,34 @@ def _call_llm(messages, max_tokens=800):
     return resp.json()["choices"][0]["message"]["content"]
 
 
-def _parse_goal(text):
-    """Extract GOAL tag from LLM response, return (clean_text, goal_dict)."""
+def _parse_agent_json(text):
+    """Parse LLM JSON response. Returns (agent_text, options_list, goal_dict).
+    Tries multiple parsing strategies; falls back to old GOAL marker + text extraction."""
+    # Method 1: Pure JSON response
+    try:
+        data = json.loads(text.strip())
+        return data.get("text", text), data.get("options", []), data.get("goal", {})
+    except (json.JSONDecodeError, ValueError):
+        pass
+
+    # Method 2: JSON in markdown code block
+    m = re.search(r'```(?:json)?\s*(\{[\s\S]*?\})\s*```', text)
+    if m:
+        try:
+            data = json.loads(m.group(1))
+            return data.get("text", text), data.get("options", []), data.get("goal", {})
+        except (json.JSONDecodeError, ValueError):
+            pass
+
+    # Method 3: Any JSON object containing "text" key
+    for m in re.finditer(r'\{[^{}]*"text"\s*:\s*"[^"]*"[^{}]*\}', text):
+        try:
+            data = json.loads(m.group(0))
+            return data.get("text", text), data.get("options", []), data.get("goal", {})
+        except (json.JSONDecodeError, ValueError):
+            continue
+
+    # Fall back to old GOAL marker + text extraction
     pattern = r'\[GOAL:\s*(\{[^]]+\})\s*\]'
     match = re.search(pattern, text)
     goal = {}
@@ -558,8 +589,9 @@ def _parse_goal(text):
         except json.JSONDecodeError:
             pass
         clean = text[:match.start()] + text[match.end():]
-        return clean.strip(), goal
-    return text.strip(), goal
+        return clean.strip(), _extract_options(clean), goal
+
+    return text.strip(), _extract_options(text), {}
 
 
 def _compile_final_prompt(goal_fields):
@@ -577,6 +609,7 @@ def _compile_final_prompt(goal_fields):
         if val:
             parts.append(tmpl.format(val))
     parts.append("Preserve the 360-degree equirectangular projection format. Maintain the original scene layout and perspective.")
+    parts.append("IMPORTANT: Do NOT generate any text, words, logos, or lettering in the image (except the full school name '清华大学深圳国际研究生院' if required by the design). Do NOT modify or alter any existing text or signage present in the original scene.")
     parts.append("CRITICAL: The left and right edges of this equirectangular image must connect seamlessly — ensure perfect edge-to-edge continuity in elements, colors, lighting, and shadows to avoid visible seams in the 360-degree panorama.")
     return " ".join(parts)
 
@@ -641,7 +674,7 @@ def agent_chat():
             ]
             sess.messages.append({"role": "user", "content": user_content})
             llm_response = _call_llm(sess.messages)
-            clean_text, goal = _parse_goal(llm_response)
+            clean_text, options, goal = _parse_agent_json(llm_response)
             sess.messages.append({"role": "assistant", "content": llm_response})
             if goal:
                 sess.goal_fields.update({k: v for k, v in goal.items() if v is not None})
@@ -650,7 +683,7 @@ def agent_chat():
                 "session_id": sess.id, "agent_text": clean_text,
                 "round": sess.round, "phase": sess.phase,
                 "design_summary": None, "final_prompt": None,
-                "options": _extract_options(clean_text)
+                "options": options
             })
 
         elif action == "reply":
@@ -664,23 +697,30 @@ def agent_chat():
                 round_hint = "\n[这是额外修改轮次，请根据用户反馈调整设计概念，然后再次展示总结和确认选项。]"
             sess.messages.append({"role": "user", "content": msg + round_hint})
             llm_response = _call_llm(sess.messages)
-            clean_text, goal = _parse_goal(llm_response)
+            clean_text, options, goal = _parse_agent_json(llm_response)
             sess.messages.append({"role": "assistant", "content": llm_response})
             if goal:
                 sess.goal_fields.update({k: v for k, v in goal.items() if v is not None})
 
             # Check if this is the confirming phase (round 5+)
-            is_confirming = sess.round >= 5 and "确认并生成" in clean_text
+            is_confirming = sess.round >= 5 and ("确认并生成" in clean_text or "确认并生成" in str(options))
             if is_confirming:
                 sess.phase = "confirming"
                 sess.design_summary = clean_text
+
+            # Only show option cards during the 5-round guided conversation
+            final_options = []
+            if is_confirming:
+                final_options = ["确认并生成", "继续修改"]
+            elif sess.round <= 5:
+                final_options = options
 
             return jsonify({
                 "session_id": sess.id, "agent_text": clean_text,
                 "round": sess.round, "phase": sess.phase,
                 "design_summary": sess.design_summary if sess.phase == "confirming" else None,
                 "final_prompt": None,
-                "options": _extract_options(clean_text) if not is_confirming else ["确认并生成", "继续修改"]
+                "options": final_options
             })
 
         elif action == "confirm":
@@ -700,23 +740,29 @@ def agent_chat():
             feedback = msg or "我想调整一下设计概念"
             sess.messages.append({"role": "user", "content": f"[继续修改] {feedback}"})
             llm_response = _call_llm(sess.messages)
-            clean_text, goal = _parse_goal(llm_response)
+            clean_text, options, goal = _parse_agent_json(llm_response)
             sess.messages.append({"role": "assistant", "content": llm_response})
             if goal:
                 sess.goal_fields.update({k: v for k, v in goal.items() if v is not None})
 
             # Check if revised response is confirming
-            is_confirming = "确认并生成" in clean_text
+            is_confirming = "确认并生成" in clean_text or "确认并生成" in str(options)
             if is_confirming:
                 sess.phase = "confirming"
                 sess.design_summary = clean_text
+
+            # After round 5 (extra revision rounds), no option cards
+            final_options = []
+            if is_confirming:
+                final_options = ["确认并生成", "继续修改"]
+            # extra rounds never get option cards
 
             return jsonify({
                 "session_id": sess.id, "agent_text": clean_text,
                 "round": sess.round, "phase": sess.phase,
                 "design_summary": sess.design_summary if sess.phase == "confirming" else None,
                 "final_prompt": None,
-                "options": _extract_options(clean_text) if not is_confirming else ["确认并生成", "继续修改"]
+                "options": final_options
             })
 
         else:
