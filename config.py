@@ -18,6 +18,8 @@ PANORAMA_IMAGES_DIR = os.path.join(os.path.dirname(__file__), "panorama_images")
 COORDINATES_CSV = os.path.join(PANORAMA_IMAGES_DIR, "coordinates.csv")
 MAX_CONTENT_LENGTH = 32 * 1024 * 1024  # 32MB for panorama images
 
+JPEG_QUALITY = 85
+
 VALID_SIZES = [
     "auto", "1:1", "3:2", "2:3", "16:9", "9:16",
     "4:3", "3:4", "21:9", "9:21", "1:3", "3:1", "2:1", "1:2"

@@ -1,0 +1,9 @@
+bind = "127.0.0.1:5001"
+workers = 4
+timeout = 120
+keepalive = 5
+max_requests = 1000
+max_requests_jitter = 50
+accesslog = "-"
+errorlog = "-"
+loglevel = "info"

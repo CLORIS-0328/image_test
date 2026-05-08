@@ -1295,8 +1295,7 @@ async function startGeneration() {
     formData.append("point_lon", String(state.currentPoint.lon||""));
     formData.append("panorama_url", state.currentPoint.image_url||"");
     try {
-      const blob = await fetch(state.currentPoint.image_url).then(r=>r.blob());
-      formData.append("file", new File([blob], "panorama.jpg", {type:"image/jpeg"}));
+      formData.append("panorama_file_url", state.currentPoint.image_url);
     } catch(e) { console.warn("Could not attach panorama image:", e); }
   }
   formData.append("design_summary", state.designSummary||"");
@@ -1482,9 +1481,8 @@ async function shareToCommunity() {
   fd.append("resolution", "4K");
   fd.append("aspect_ratio", "auto");
   try {
-    const blob = await fetch(originalUrl).then(r=>r.blob());
-    fd.append("file", new File([blob], "gen.jpg", {type:"image/jpeg"}));
-  } catch(e) { return; } // Can't upscale, original stays
+    fd.append("nano_file_url", originalUrl);
+  } catch(e) { return; }
 
   try {
     const resp = await fetch("/api/nano/generate", { method:"POST", body:fd });
@@ -1541,7 +1539,7 @@ async function renderCommunity(page) {
     grid.innerHTML = posts.map(function(p) {
       var delBtn = state.isAdmin ? '<button data-delete="' + p.id + '" onclick="event.stopPropagation();if(confirm(\'确认删除？\')){fetch(\'/api/community/posts/' + p.id + '\',{method:\'DELETE\'}).then(function(r){return r.json()}).then(function(d){if(d.error)alert(d.error);else location.reload();})}" style="position:absolute;top:6px;right:6px;width:28px;height:28px;border-radius:50%;border:2px solid #fff;background:rgba(255,0,0,.85);color:#fff;cursor:pointer;font-size:16px;line-height:1;z-index:10;pointer-events:auto;">×</button>' : '';
       return '<div class="community-card" style="position:relative;" data-pano="' + p.id + '" style="cursor:pointer;">' +
-        '<img src="' + p.image_url + '" alt="design" loading="lazy" onerror="this.src=\'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22300%22 height=%22180%22><rect fill=%22%231a1030%22 width=%22300%22 height=%22180%22/><text fill=%22%23aaa%22 x=%22150%22 y=%2295%22 text-anchor=%22middle%22 font-size=%2214%22>Image N/A</text></svg>\'">' +
+        '<img src="/thumb' + p.image_url + '" alt="design" loading="lazy" onerror="this.src=\'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22300%22 height=%22180%22><rect fill=%22%231a1030%22 width=%22300%22 height=%22180%22/><text fill=%22%23aaa%22 x=%22150%22 y=%2295%22 text-anchor=%22middle%22 font-size=%2214%22>Image N/A</text></svg>\'">' +
         '<div class="card-body">' +
           '<div class="card-prompt">' + (p.prompt||"") + '</div>' +
           '<div class="card-meta">' +
@@ -1612,7 +1610,7 @@ function loadMyDesigns(page) {
         ? "event.stopPropagation();viewProjectResult('" + p.id + "','" + p.result_url + "','" + (p.point_lat||"") + "','" + (p.point_lon||"") + "')"
         : "event.stopPropagation();showProjectProgress('" + p.id + "')";
       return '<div style="position:relative;border-radius:10px;overflow:hidden;cursor:pointer;border:1px solid rgba(255,255,255,.08);transition:all .2s;" onmouseover="this.style.borderColor=\'var(--accent)\'" onmouseout="this.style.borderColor=\'rgba(255,255,255,.08)\'" onclick="' + onclick + '">' +
-        '<img src="' + imgSrc + '" style="width:100%;height:100px;object-fit:cover;" loading="lazy" onerror="this.style.display=\'none\'">' +
+        '<img src="/thumb' + imgSrc + '" style="width:100%;height:100px;object-fit:cover;" loading="lazy" onerror="this.style.display=\'none\'">' +
         statusBadge +
         '<div style="padding:8px;font-size:11px;color:var(--text2);">' + (p.prompt||"").substring(0,40) + '...</div>' +
       '</div>';

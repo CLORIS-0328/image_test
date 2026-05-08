@@ -4,6 +4,8 @@ import base64
 import json
 import re
 import hashlib
+import time
+import datetime
 from io import BytesIO
 from functools import wraps
 import threading
@@ -13,6 +15,7 @@ load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 
 from flask import Flask, request, jsonify, render_template, send_from_directory, session
 import requests
+import bcrypt
 from PIL import Image
 
 from config import (
@@ -20,21 +23,68 @@ from config import (
     UPLOAD_FOLDER, RESULTS_FOLDER, CONVERT_FOLDER, PANORAMA_FOLDER,
     MAX_CONTENT_LENGTH, VALID_SIZES, NANO_RESOLUTIONS, NANO_ASPECT_RATIOS,
     PANORAMA_IMAGES_DIR, COORDINATES_CSV,
-    LLM_API_KEY, LLM_BASE_URL, LLM_MODEL
+    LLM_API_KEY, LLM_BASE_URL, LLM_MODEL, JPEG_QUALITY
 )
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("FLASK_SECRET_KEY", uuid.uuid4().hex)
-app.config["MAX_CONTENT_LENGTH"] = MAX_CONTENT_LENGTH
 
 # ── User & Community Data ─────────────────────────────────────
 DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data")
+os.makedirs(DATA_DIR, exist_ok=True)
+
+_secret = os.environ.get("FLASK_SECRET_KEY")
+if not _secret:
+    _secret_file = os.path.join(DATA_DIR, ".secret_key")
+    if os.path.exists(_secret_file):
+        with open(_secret_file) as f:
+            _secret = f.read().strip()
+    else:
+        _secret = uuid.uuid4().hex
+        with open(_secret_file, "w") as f:
+            f.write(_secret)
+app.secret_key = _secret
+app.config["MAX_CONTENT_LENGTH"] = MAX_CONTENT_LENGTH
+
+
+@app.after_request
+def add_cache_headers(response):
+    ct = response.content_type or ""
+    if ct.startswith("image/"):
+        response.cache_control.max_age = 604800
+        response.cache_control.public = True
+    elif ct == "application/json":
+        response.cache_control.no_cache = True
+    return response
 os.makedirs(DATA_DIR, exist_ok=True)
 USERS_FILE = os.path.join(DATA_DIR, "users.json")
 POSTS_FILE = os.path.join(DATA_DIR, "community_posts.json")
 PROJECTS_FILE = os.path.join(DATA_DIR, "projects.json")
 SURVEYS_FILE = os.path.join(DATA_DIR, "surveys.json")
 DATA_LOCK = threading.Lock()
+
+
+# Simple in-memory rate limiter
+_rate_limit_store = {}
+_RATE_LOCK = threading.Lock()
+
+def _rate_limit(key, max_hits=10, window=60):
+    """Return True if rate limit exceeded."""
+    now = time.time()
+    with _RATE_LOCK:
+        hits = _rate_limit_store.get(key, [])
+        hits = [t for t in hits if now - t < window]
+        hits.append(now)
+        _rate_limit_store[key] = hits[-100:]  # cap memory
+        return len(hits) > max_hits
+
+
+def _load_json_locked(path, default):
+    with DATA_LOCK:
+        return _load_json(path, default)
+
+def _save_json_locked(path, data):
+    with DATA_LOCK:
+        _save_json(path, data)
 
 def _load_json(path, default):
     try:
@@ -48,7 +98,13 @@ def _save_json(path, data):
         json.dump(data, f, ensure_ascii=False, indent=2)
 
 def _hash_pw(password):
-    return hashlib.sha256(password.encode()).hexdigest()
+    return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+
+def _verify_pw(password, hashed):
+    try:
+        return bcrypt.checkpw(password.encode(), hashed.encode())
+    except Exception:
+        return hashlib.sha256(password.encode()).hexdigest() == hashed
 
 def _require_auth(f):
     @wraps(f)
@@ -57,6 +113,16 @@ def _require_auth(f):
             return jsonify({"error": "请先登录"}), 401
         return f(*args, **kwargs)
     return wrapper
+
+
+PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
+
+def _safe_path(user_path):
+    """Resolve user-provided path and ensure it stays within PROJECT_ROOT."""
+    resolved = os.path.realpath(os.path.join(PROJECT_ROOT, user_path.lstrip("/")))
+    if not resolved.startswith(os.path.realpath(PROJECT_ROOT)):
+        return None
+    return resolved
 
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 os.makedirs(RESULTS_FOLDER, exist_ok=True)
@@ -123,13 +189,82 @@ def _convert_to_jpg(image_url):
         elif img.mode != "RGB":
             img = img.convert("RGB")
 
-        img.save(filepath, "JPEG", quality=92)
+        img.save(filepath, "JPEG", quality=JPEG_QUALITY)
         return f"/static/converted/{filename}"
-    except Exception:
+    except Exception as e:
+        print(f"[WARN] _convert_to_jpg failed for {image_url}: {e}")
         return None
 
 
-def _query_result(task_id):
+# WebP cache dirs
+WEBP_CACHE_DIR = os.path.join(os.path.dirname(__file__), "static", "webp_cache")
+THUMB_DIR = os.path.join(os.path.dirname(__file__), "static", "thumbs")
+os.makedirs(WEBP_CACHE_DIR, exist_ok=True)
+os.makedirs(THUMB_DIR, exist_ok=True)
+
+
+def _serve_with_webp(original_dir, filename):
+    """Serve image, auto-converting to WebP if browser supports it."""
+    accept = request.headers.get("Accept", "")
+    if "image/webp" in accept:
+        original_full = os.path.join(original_dir, filename)
+        h = hashlib.md5(original_full.encode()).hexdigest()
+        webp_path = os.path.join(WEBP_CACHE_DIR, f"{h}.webp")
+
+        if os.path.exists(webp_path):
+            return send_from_directory(WEBP_CACHE_DIR, f"{h}.webp", mimetype="image/webp")
+
+        if os.path.exists(original_full):
+            try:
+                img = Image.open(original_full)
+                if img.mode in ("RGBA", "P"):
+                    img = img.convert("RGBA")
+                elif img.mode != "RGB":
+                    img = img.convert("RGB")
+                img.save(webp_path, "WebP", quality=85, method=4)
+                return send_from_directory(WEBP_CACHE_DIR, f"{h}.webp", mimetype="image/webp")
+            except Exception:
+                pass
+
+    return send_from_directory(original_dir, filename)
+
+
+@app.route("/thumb/<path:subpath>")
+def serve_thumbnail(subpath):
+    """Serve a small WebP thumbnail for gallery views."""
+    thumb_filename = f"thumb_{hashlib.md5(subpath.encode()).hexdigest()}.webp"
+    thumb_path = os.path.join(THUMB_DIR, thumb_filename)
+
+    if os.path.exists(thumb_path):
+        return send_from_directory(THUMB_DIR, thumb_filename, mimetype="image/webp")
+
+    if subpath.startswith("panorama_images/"):
+        source_dir = PANORAMA_IMAGES_DIR
+        source_file = subpath[len("panorama_images/"):]
+    elif subpath.startswith("static/"):
+        source_dir = os.path.join(os.path.dirname(__file__), "static")
+        source_file = subpath[len("static/"):]
+    else:
+        source_dir = os.path.join(os.path.dirname(__file__), "static")
+        source_file = subpath
+
+    source_path = os.path.join(source_dir, source_file)
+    if not os.path.exists(source_path):
+        return jsonify({"error": "not found"}), 404
+
+    try:
+        img = Image.open(source_path)
+        w, h = img.size
+        target_w = 520
+        if w > target_w:
+            ratio = target_w / w
+            img = img.resize((target_w, int(h * ratio)), Image.LANCZOS)
+        if img.mode != "RGB":
+            img = img.convert("RGB")
+        img.save(thumb_path, "WebP", quality=75, method=4)
+        return send_from_directory(THUMB_DIR, thumb_filename, mimetype="image/webp")
+    except Exception:
+        return send_from_directory(source_dir, source_file)
     resp = requests.get(QUERY_URL, headers={"Authorization": API_KEY},
                         params={"id": task_id}, timeout=30)
     return resp.json()
@@ -160,6 +295,22 @@ def upload_image():
     filename = f"{uuid.uuid4().hex}{ext}"
     filepath = os.path.join(UPLOAD_FOLDER, filename)
     file.save(filepath)
+
+    # Auto-convert large PNGs to JPEG
+    if ext == ".png" and os.path.getsize(filepath) > 5 * 1024 * 1024:
+        try:
+            img = Image.open(filepath)
+            if img.mode in ("RGBA", "P"):
+                img = img.convert("RGB")
+            new_filename = f"{uuid.uuid4().hex}.jpg"
+            new_filepath = os.path.join(UPLOAD_FOLDER, new_filename)
+            img.save(new_filepath, "JPEG", quality=JPEG_QUALITY)
+            os.remove(filepath)
+            filename = new_filename
+            filepath = new_filepath
+            ext = ".jpg"
+        except Exception:
+            pass
 
     # convert to base64 data URL
     with open(filepath, "rb") as f:
@@ -247,6 +398,9 @@ def get_result(task_id):
 @app.route("/static/<path:subpath>")
 def serve_static(subpath):
     static_dir = os.path.join(os.path.dirname(__file__), "static")
+    ext = os.path.splitext(subpath)[1].lower()
+    if ext in ('.jpg', '.jpeg', '.png'):
+        return _serve_with_webp(static_dir, subpath)
     return send_from_directory(static_dir, subpath)
 
 
@@ -301,7 +455,7 @@ def convert_image():
 
     filename = f"{uuid.uuid4().hex}.jpg"
     filepath = os.path.join(CONVERT_FOLDER, filename)
-    img.save(filepath, "JPEG", quality=92)
+    img.save(filepath, "JPEG", quality=JPEG_QUALITY)
     file_size = os.path.getsize(filepath)
 
     return jsonify({
@@ -361,6 +515,7 @@ def nano_generate():
 
     image_urls = None
     image_file = request.files.get("file")
+    nano_file_url = request.form.get("nano_file_url", "").strip()
     if image_file and image_file.filename:
         image_data = image_file.read()
         try:
@@ -368,6 +523,16 @@ def nano_generate():
             image_urls = [public_url]
         except requests.RequestException as e:
             return jsonify({"error": f"图床上传失败: {str(e)}"}), 500
+    elif nano_file_url:
+        local_path = _safe_path(nano_file_url)
+        if local_path and os.path.exists(local_path):
+            try:
+                with open(local_path, "rb") as f:
+                    image_data = f.read()
+                public_url = _upload_to_hosting(image_data, os.path.basename(local_path))
+                image_urls = [public_url]
+            except requests.RequestException as e:
+                return jsonify({"error": f"图床上传失败: {str(e)}"}), 500
 
     payload = {"prompt": prompt, "size": resolution, "aspectRatio": aspect_ratio}
     if image_urls:
@@ -469,38 +634,120 @@ def map_points():
     return jsonify(points)
 
 
+PANORAMA_OPT_DIR = os.path.join(os.path.dirname(__file__), "panorama_optimized")
+
+
 @app.route("/panorama_images/<path:subpath>")
 def serve_panorama_images(subpath):
+    # Serve optimized WebP for browser viewing, original only as fallback
+    opt_path = os.path.splitext(subpath)[0] + ".webp"
+    opt_full = os.path.join(PANORAMA_OPT_DIR, opt_path)
+    if os.path.exists(opt_full):
+        return send_from_directory(PANORAMA_OPT_DIR, opt_path, mimetype="image/webp")
     return send_from_directory(PANORAMA_IMAGES_DIR, subpath)
 
 
-# ── LLM Agent Session Management ──────────────────────────────
-agent_sessions = {}
+# ── LLM Agent Session Management (file-backed for multi-worker) ──
+SESSIONS_DIR = os.path.join(DATA_DIR, "agent_sessions")
+os.makedirs(SESSIONS_DIR, exist_ok=True)
+SESSION_MAX_AGE = 2 * 60 * 60  # 2 hours
 
 class AgentSession:
     def __init__(self):
         self.id = str(uuid.uuid4())
         self.panorama_url = ""
-        self.messages = []       # OpenAI-format conversation history
+        self.messages = []
         self.goal_fields = {"domain": None, "style": None, "elements": None, "atmosphere": None, "special": None}
         self.round = 0
-        self.phase = "guiding"   # guiding | confirming | confirmed
+        self.phase = "guiding"
         self.final_prompt = ""
         self.design_summary = ""
         self.lang = "cn"
+        self.last_active = time.time()
+
+    def _path(self):
+        return os.path.join(SESSIONS_DIR, f"{self.id}.json")
+
+    def save(self):
+        data = {
+            "id": self.id, "panorama_url": self.panorama_url,
+            "messages": self.messages, "goal_fields": self.goal_fields,
+            "round": self.round, "phase": self.phase,
+            "final_prompt": self.final_prompt, "design_summary": self.design_summary,
+            "lang": self.lang, "last_active": self.last_active,
+        }
+        with open(self._path(), "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+
+    @classmethod
+    def load(cls, session_id):
+        path = os.path.join(SESSIONS_DIR, f"{session_id}.json")
+        if not os.path.exists(path):
+            return None
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            sess = cls()
+            sess.id = data["id"]
+            sess.panorama_url = data.get("panorama_url", "")
+            sess.messages = data.get("messages", [])
+            sess.goal_fields = data.get("goal_fields", {})
+            sess.round = data.get("round", 0)
+            sess.phase = data.get("phase", "guiding")
+            sess.final_prompt = data.get("final_prompt", "")
+            sess.design_summary = data.get("design_summary", "")
+            sess.lang = data.get("lang", "cn")
+            sess.last_active = data.get("last_active", time.time())
+            return sess
+        except Exception:
+            return None
+
+
+def _cleanup_sessions():
+    """Remove expired agent sessions from disk."""
+    now = time.time()
+    cleaned = 0
+    if not os.path.isdir(SESSIONS_DIR):
+        return
+    for fname in os.listdir(SESSIONS_DIR):
+        if not fname.endswith(".json"):
+            continue
+        fp = os.path.join(SESSIONS_DIR, fname)
+        try:
+            if now - os.path.getmtime(fp) > SESSION_MAX_AGE:
+                os.remove(fp)
+                cleaned += 1
+        except OSError:
+            pass
+    if cleaned:
+        print(f"[INFO] Cleaned {cleaned} expired agent sessions")
+
+
+def _cleanup_temp_files():
+    """Remove old files from converted/uploads/panorama dirs (older than 24h)."""
+    now = time.time()
+    max_age = 24 * 60 * 60
+    cleaned = 0
+    for folder in [CONVERT_FOLDER, UPLOAD_FOLDER, PANORAMA_FOLDER]:
+        if not os.path.isdir(folder):
+            continue
+        for f in os.listdir(folder):
+            fp = os.path.join(folder, f)
+            if os.path.isfile(fp) and now - os.path.getmtime(fp) > max_age:
+                os.remove(fp)
+                cleaned += 1
+    if cleaned:
+        print(f"[INFO] Cleaned {cleaned} temp files older than 24h")
 
 SYSTEM_PROMPT = """你是"小清"，一个校园设计助手 Agent。你的任务是帮助用户重新设计清华SIGS校园的某个场景。
 
 ## 当前场景
 用户上传了一张 360° 全景图（equirectangular 投影）。请先仔细分析图中内容。
 
-## 对话规则（五轮引导）
-- 第1轮：描述当前场景（2-3句话，热情语气），给出3-5个天马行空的创意设计方向供选择。
-- 第2-4轮：根据用户选择逐步深入，每轮问1-2个具体问题，给出新选项（3-5个）。
-  - 第2轮：细化场景主题/功能定位
-  - 第3轮：细化风格/色调
-  - 第4轮：细化具体元素/氛围
-- 第5轮：整合前四轮信息，生成设计概念总结并请求确认。格式严格如下：
+## 对话规则（三轮引导）
+- 第1轮：描述当前场景（2-3句话，热情语气），给出3-5个天马行空的创意设计方向供选择。同时填充domain，并可初步填充style和elements。
+- 第2轮：根据用户选择深入细化，问1-2个具体问题，给出新选项（3-5个）。补充style、elements、atmosphere。
+- 第3轮：整合前两轮信息，生成设计概念总结并请求确认。格式严格如下：
   "以下是我根据你的想法整理的设计概念，你看一下是否符合你的想法：
 
   【设计概念总结】
@@ -524,7 +771,7 @@ SYSTEM_PROMPT = """你是"小清"，一个校园设计助手 Agent。你的任�
 字段说明：
 - text: 你对用户说的完整内容（中文），不要包含选项编号或列表。选项由options字段单独提供。
 - options: 字符串数组，3-5个选项（确认轮给["确认并生成", "继续修改"]）。每个选项简洁明了（10字以内）。
-- goal: 设计目标对象，所有值用英文填写。第1轮填domain其余null，第2-4轮逐步填充style/elements/atmosphere，第5轮填special并完成所有字段。尚未确定的字段填null。
+- goal: 设计目标对象，所有值用英文填写。第1轮填domain（可初步填style/elements），第2轮补充style/elements/atmosphere，第3轮填special并完成所有字段。尚未确定的字段填null。
 
 ## 限制
 - 每轮只给3-5个选项（确认轮给2个）
@@ -538,13 +785,10 @@ SYSTEM_PROMPT_EN = """You are "Xiaoqing", a campus design assistant agent for Ts
 ## Current Scene
 The user has uploaded a 360° equirectangular panorama. Analyze the image carefully first.
 
-## Conversation Rules (5 Rounds)
-- Round 1: Describe the current scene (2-3 sentences, enthusiastic tone) and suggest 3-5 creative design directions.
-- Rounds 2-4: Go deeper based on user choices. Ask 1-2 specific questions per round, offer 3-5 new options.
-  - Round 2: Refine the theme/functional purpose
-  - Round 3: Refine the style/color palette
-  - Round 4: Refine specific elements/atmosphere
-- Round 5: Synthesize all information and present a design concept summary for confirmation. Use this format:
+## Conversation Rules (3 Rounds)
+- Round 1: Describe the current scene (2-3 sentences, enthusiastic tone) and suggest 3-5 creative design directions. Fill domain, and can preliminarily fill style/elements.
+- Round 2: Go deeper based on user choices. Ask 1-2 specific questions, offer 3-5 new options. Supplement style, elements, and atmosphere.
+- Round 3: Synthesize all information and present a design concept summary for confirmation. Use this format:
   "Here is the design concept I've put together based on your ideas — let me know if it matches your vision:
 
   【Design Concept Summary】
@@ -568,7 +812,7 @@ Format:
 Field Notes:
 - text: Your complete message to the user (in English). Do not include numbered options — they go in the options field.
 - options: String array, 3-5 options (use ["Confirm & Generate", "Continue Editing"] for the confirmation round). Keep each option concise (under 30 characters).
-- goal: Design goals object. All values in English. Round 1: fill domain, rest null. Rounds 2-4: progressively fill style/elements/atmosphere. Round 5: fill special and complete all fields. Use null for undetermined fields.
+- goal: Design goals object. All values in English. Round 1: fill domain (can preliminarily fill style/elements). Round 2: supplement style/elements/atmosphere. Round 3: fill special and complete all fields. Use null for undetermined fields.
 
 ## Constraints
 - 3-5 options per round (2 for the confirmation round)
@@ -686,6 +930,7 @@ def agent_chat():
     if not LLM_API_KEY:
         return jsonify({"error": "LLM not configured"}), 503
 
+    _cleanup_sessions()
     data = request.get_json() or {}
     action = data.get("action", "start")
     msg = data.get("message", "").strip()
@@ -693,10 +938,9 @@ def agent_chat():
     panorama_url = data.get("panorama_url", "")
 
     # Load or create session
-    sess = agent_sessions.get(session_id) if session_id else None
+    sess = AgentSession.load(session_id) if session_id else None
     if not sess:
         sess = AgentSession()
-        agent_sessions[sess.id] = sess
 
     try:
         if action == "start":
@@ -710,6 +954,7 @@ def agent_chat():
             sess.phase = "guiding"
             sess.final_prompt = ""
             sess.design_summary = ""
+            sess.last_active = time.time()
 
             # Build multimodal user message
             data_url = _panorama_to_data_url(panorama_url)
@@ -728,6 +973,7 @@ def agent_chat():
             if goal:
                 sess.goal_fields.update({k: v for k, v in goal.items() if v is not None})
 
+            sess.save()
             return jsonify({
                 "session_id": sess.id, "agent_text": clean_text,
                 "round": sess.round, "phase": sess.phase,
@@ -736,15 +982,16 @@ def agent_chat():
             })
 
         elif action == "reply":
+            sess.last_active = time.time()
             if not msg:
                 return jsonify({"error": "message is required"}), 400
             sess.round += 1
             is_en = sess.lang == "en"
             round_hint = ""
-            if sess.round == 5:
-                round_hint = ("\n[This is Round 5 / the final round. Synthesize all information, output the design concept summary, and ask the user to confirm.]"
-                             if is_en else "\n[这是第5轮/最后一轮，请整合所有信息，输出设计概念总结并请求用户确认。]")
-            elif sess.round > 5:
+            if sess.round == 3:
+                round_hint = ("\n[This is Round 3 / the final round. Synthesize all information, output the design concept summary, and ask the user to confirm.]"
+                             if is_en else "\n[这是第3轮/最后一轮，请整合所有信息，输出设计概念总结并请求用户确认。]")
+            elif sess.round > 3:
                 round_hint = ("\n[This is an extra revision round. Adjust the design concept based on user feedback, then present the summary and confirm options again.]"
                              if is_en else "\n[这是额外修改轮次，请根据用户反馈调整设计概念，然后再次展示总结和确认选项。]")
             sess.messages.append({"role": "user", "content": msg + round_hint})
@@ -754,9 +1001,9 @@ def agent_chat():
             if goal:
                 sess.goal_fields.update({k: v for k, v in goal.items() if v is not None})
 
-            # Check if this is the confirming phase (round 5+)
+            # Check if this is the confirming phase (round 3+)
             confirm_keywords = "Confirm & Generate" if is_en else "确认并生成"
-            is_confirming = sess.round >= 5 and (confirm_keywords in clean_text or confirm_keywords in str(options))
+            is_confirming = sess.round >= 3 and (confirm_keywords in clean_text or confirm_keywords in str(options))
             if is_confirming:
                 sess.phase = "confirming"
                 sess.design_summary = clean_text
@@ -768,6 +1015,7 @@ def agent_chat():
             elif sess.round <= 5:
                 final_options = options
 
+            sess.save()
             return jsonify({
                 "session_id": sess.id, "agent_text": clean_text,
                 "round": sess.round, "phase": sess.phase,
@@ -777,9 +1025,11 @@ def agent_chat():
             })
 
         elif action == "confirm":
+            sess.last_active = time.time()
             sess.phase = "confirmed"
             sess.final_prompt = _compile_final_prompt(sess.goal_fields)
             confirm_msg = "Great, let's generate your design!" if sess.lang == "en" else "好的，开始生成你的设计！"
+            sess.save()
             return jsonify({
                 "session_id": sess.id, "agent_text": confirm_msg,
                 "round": sess.round, "phase": "confirmed",
@@ -789,6 +1039,7 @@ def agent_chat():
             })
 
         elif action == "revise":
+            sess.last_active = time.time()
             sess.phase = "guiding"
             sess.round += 1
             is_en = sess.lang == "en"
@@ -814,6 +1065,7 @@ def agent_chat():
                 final_options = ["Confirm & Generate", "Continue Editing"] if is_en else ["确认并生成", "继续修改"]
             # extra rounds never get option cards
 
+            sess.save()
             return jsonify({
                 "session_id": sess.id, "agent_text": clean_text,
                 "round": sess.round, "phase": sess.phase,
@@ -853,6 +1105,9 @@ def sigs_page():
 # ── Auth Endpoints ────────────────────────────────────────────
 @app.route("/api/auth/register", methods=["POST"])
 def auth_register():
+    ip = request.headers.get("X-Real-IP", request.remote_addr)
+    if _rate_limit(f"register:{ip}", max_hits=5, window=60):
+        return jsonify({"error": "请求过于频繁，请稍后再试"}), 429
     data = request.get_json() or {}
     username = data.get("username", "").strip()
     password = data.get("password", "").strip()
@@ -867,7 +1122,7 @@ def auth_register():
         users = _load_json(USERS_FILE, {})
         if username in users:
             return jsonify({"error": "用户名已存在"}), 409
-        users[username] = {"password": _hash_pw(password), "created_at": __import__("time").time()}
+        users[username] = {"password": _hash_pw(password), "created_at": time.time()}
         _save_json(USERS_FILE, users)
 
     session["username"] = username
@@ -876,15 +1131,18 @@ def auth_register():
 
 @app.route("/api/auth/login", methods=["POST"])
 def auth_login():
+    ip = request.headers.get("X-Real-IP", request.remote_addr)
+    if _rate_limit(f"login:{ip}", max_hits=10, window=60):
+        return jsonify({"error": "请求过于频繁，请稍后再试"}), 429
     data = request.get_json() or {}
     username = data.get("username", "").strip()
     password = data.get("password", "").strip()
     if not username or not password:
         return jsonify({"error": "用户名和密码不能为空"}), 400
 
-    users = _load_json(USERS_FILE, {})
+    users = _load_json_locked(USERS_FILE, {})
     user = users.get(username)
-    if not user or user["password"] != _hash_pw(password):
+    if not user or not _verify_pw(password, user["password"]):
         return jsonify({"error": "用户名或密码错误"}), 401
 
     session["username"] = username
@@ -900,7 +1158,7 @@ def auth_logout():
 @app.route("/api/auth/me", methods=["GET"])
 def auth_me():
     if session.get("username"):
-        users = _load_json(USERS_FILE, {})
+        users = _load_json_locked(USERS_FILE, {})
         u = users.get(session["username"], {})
         return jsonify({"username": session["username"], "logged_in": True, "admin": u.get("admin", False), "survey_completed": u.get("survey_completed", False)})
     return jsonify({"logged_in": False})
@@ -931,7 +1189,7 @@ def submit_survey():
         "rating": data.get("rating", 0),
         "suggestion_game": data.get("suggestion_game", "").strip(),
         "suggestion_campus": data.get("suggestion_campus", "").strip(),
-        "submitted_at": __import__("datetime").datetime.now().isoformat()
+        "submitted_at": datetime.datetime.now().isoformat()
     }
 
     with DATA_LOCK:
@@ -945,7 +1203,7 @@ def submit_survey():
 # ── Community Endpoints (server-side) ─────────────────────────
 @app.route("/api/community/posts", methods=["GET"])
 def community_posts():
-    posts = _load_json(POSTS_FILE, [])
+    posts = _load_json_locked(POSTS_FILE, [])
     page = request.args.get("page", 1, type=int)
     per_page = request.args.get("per_page", 12, type=int)
     total = len(posts)
@@ -972,8 +1230,9 @@ def community_create_post():
         "original_pano": data.get("original_pano", ""),
         "point_id": data.get("point_id", ""),
         "selections": data.get("selections", {}),
-        "timestamp": __import__("time").time(),
+        "timestamp": time.time(),
         "likes": 0,
+        "liked_by": [],
     }
     with DATA_LOCK:
         posts = _load_json(POSTS_FILE, [])
@@ -1006,7 +1265,11 @@ def community_like_post(post_id):
         posts = _load_json(POSTS_FILE, [])
         for p in posts:
             if p["id"] == post_id:
+                liked_by = p.get("liked_by", [])
+                if session["username"] in liked_by:
+                    return jsonify({"likes": p.get("likes", 0), "already_liked": True})
                 p["likes"] = p.get("likes", 0) + 1
+                p["liked_by"] = liked_by + [session["username"]]
                 _save_json(POSTS_FILE, posts)
                 return jsonify({"likes": p["likes"]})
     return jsonify({"error": "Post not found"}), 404
@@ -1019,7 +1282,11 @@ def community_unlike_post(post_id):
         posts = _load_json(POSTS_FILE, [])
         for p in posts:
             if p["id"] == post_id:
+                liked_by = p.get("liked_by", [])
+                if session["username"] not in liked_by:
+                    return jsonify({"likes": p.get("likes", 0)})
                 p["likes"] = max(0, p.get("likes", 0) - 1)
+                p["liked_by"] = [u for u in liked_by if u != session["username"]]
                 _save_json(POSTS_FILE, posts)
                 return jsonify({"likes": p["likes"]})
     return jsonify({"error": "Post not found"}), 404
@@ -1028,7 +1295,7 @@ def community_unlike_post(post_id):
 @app.route("/api/community/posts/<post_id>", methods=["DELETE"])
 @_require_auth
 def community_delete_post(post_id):
-    users = _load_json(USERS_FILE, {})
+    users = _load_json_locked(USERS_FILE, {})
     u = users.get(session["username"], {})
     if not u.get("admin"):
         return jsonify({"error": "需要管理员权限"}), 403
@@ -1042,7 +1309,7 @@ def community_delete_post(post_id):
 @app.route("/api/community/my-posts", methods=["GET"])
 @_require_auth
 def my_posts():
-    posts = _load_json(POSTS_FILE, [])
+    posts = _load_json_locked(POSTS_FILE, [])
     mine = [p for p in posts if p.get("author") == session["username"]]
     return jsonify(mine)
 
@@ -1057,7 +1324,7 @@ def community_posts_by_panorama():
     parsed = urlparse(panorama_url)
     path = parsed.path if parsed.path else panorama_url
 
-    posts = _load_json(POSTS_FILE, [])
+    posts = _load_json_locked(POSTS_FILE, [])
     matched = [p for p in posts if p.get("original_pano", "") == path]
 
     return jsonify({
@@ -1089,6 +1356,8 @@ def create_project():
     # Submit generation to 速创 API
     image_urls = None
     image_file = request.files.get("file")
+    panorama_file_url = request.form.get("panorama_file_url", "").strip()
+
     if image_file and image_file.filename:
         image_data = image_file.read()
         try:
@@ -1096,6 +1365,16 @@ def create_project():
             image_urls = [public_url]
         except requests.RequestException as e:
             return jsonify({"error": f"图床上传失败: {str(e)}"}), 500
+    elif panorama_file_url:
+        local_path = _safe_path(panorama_file_url)
+        if local_path and os.path.exists(local_path):
+            try:
+                with open(local_path, "rb") as f:
+                    image_data = f.read()
+                public_url = _upload_to_hosting(image_data, os.path.basename(local_path))
+                image_urls = [public_url]
+            except requests.RequestException as e:
+                return jsonify({"error": f"图床上传失败: {str(e)}"}), 500
 
     try:
         result = _submit_task(prompt, size, image_urls)
@@ -1119,7 +1398,7 @@ def create_project():
         "task_id": task_id,
         "status": "generating",
         "result_url": None,
-        "created_at": __import__("datetime").datetime.now().isoformat()
+        "created_at": datetime.datetime.now().isoformat()
     }
 
     with DATA_LOCK:
@@ -1133,7 +1412,7 @@ def create_project():
 @app.route("/api/projects", methods=["GET"])
 @_require_auth
 def list_projects():
-    projects = _load_json(PROJECTS_FILE, [])
+    projects = _load_json_locked(PROJECTS_FILE, [])
     mine = [p for p in projects if p.get("username") == session["username"]]
     page = request.args.get("page", 1, type=int)
     per_page = request.args.get("per_page", 8, type=int)
@@ -1152,7 +1431,7 @@ def list_projects():
 @app.route("/api/projects/<project_id>/status", methods=["GET"])
 @_require_auth
 def project_status(project_id):
-    projects = _load_json(PROJECTS_FILE, [])
+    projects = _load_json_locked(PROJECTS_FILE, [])
     project = None
     for p in projects:
         if p.get("id") == project_id and p.get("username") == session["username"]:
@@ -1212,7 +1491,22 @@ def delete_project(project_id):
     return jsonify({"message": "已删除"})
 
 
+def _periodic_cleanup():
+    """Background thread for periodic cleanup tasks."""
+    while True:
+        time.sleep(60 * 30)  # every 30 minutes
+        try:
+            _cleanup_temp_files()
+            _cleanup_sessions()
+        except Exception as e:
+            print(f"[ERROR] Cleanup failed: {e}")
+
+
+_cleanup_thread = threading.Thread(target=_periodic_cleanup, daemon=True)
+_cleanup_thread.start()
+
+
 if __name__ == "__main__":
     print(f"API KEY configured: {'Yes' if API_KEY else 'No'}")
     print("Starting server at http://127.0.0.1:5000")
-    app.run(debug=True, host="127.0.0.1", port=5000)
+    app.run(debug=False, host="127.0.0.1", port=5000)
