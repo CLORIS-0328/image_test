@@ -1052,20 +1052,18 @@ async function startAgent() {
         <div class="agent-loading-text">你的专属设计助手<span class="agent-loading-dots"></span>正在赶来的路上</div>
         <div style="font-size:11px;color:rgba(255,255,255,.3);">正在分析全景图场景，为你构思创意方向</div>
       </div>`;
-      const resp = await fetch("/api/agent/chat", {
-        method:"POST", headers:{"Content-Type":"application/json"},
-        body: JSON.stringify({action:"start", panorama_url: state.currentPoint.image_url, session_id:"", message:"", lang: state.language||"cn"})
-      });
-      if (resp.status === 503) { state.useLLM = false; startAgentFallback(); return; }
-      const data = await resp.json();
-      if (data.error) { console.warn("LLM agent error:", data.error); state.useLLM = false; startAgentFallback(); return; }
+      const data = await callAgent("start", "");
       chat.innerHTML = "";
       state.agentSessionId = data.session_id;
       state.agentPhase = data.phase;
       state.agentRound = data.round;
       renderAgentMessage(data.agent_text);
       updateAgentPhase(data.phase, data.options);
-    } catch(e) { console.warn("LLM agent failed:", e); state.useLLM = false; startAgentFallback(); }
+    } catch(e) {
+      console.warn("LLM agent failed:", e);
+      state.useLLM = false;
+      startAgentFallback();
+    }
   } else {
     startAgentFallback();
   }
@@ -1084,7 +1082,46 @@ function startAgentFallback() {
   try { renderRound(); } catch(e) { console.warn("Fallback renderRound failed:", e); }
 }
 
+// Helper for async LLM calls that require polling
+async function callAgentAsync(action, message, pollIntervalMs = 500, maxPolls = 120) {
+  const resp = await fetch("/api/agent/chat", {
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({action, panorama_url: state.currentPoint?.image_url||"", session_id: state.agentSessionId, message, lang: state.language||"cn"})
+  });
+  if (!resp.ok) { const d = await resp.json(); throw new Error(d.error||"Agent error"); }
+  const initialData = await resp.json();
+
+  // If response contains async_task_id, poll for result
+  if (initialData.async_task_id && initialData.status === "processing") {
+    const taskId = initialData.async_task_id;
+    for (let i = 0; i < maxPolls; i++) {
+      await new Promise(r => setTimeout(r, pollIntervalMs));
+      const pollResp = await fetch("/api/agent/chat", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({action:"poll", session_id: state.agentSessionId})
+      });
+      if (!pollResp.ok) { const d = await pollResp.json(); throw new Error(d.error||"Poll error"); }
+      const pollData = await pollResp.json();
+      if (pollData.status === "completed") {
+        return pollData;
+      } else if (pollData.status === "failed") {
+        throw new Error(pollData.error || "LLM processing failed");
+      }
+      // Continue polling...
+    }
+    throw new Error("LLM processing timeout");
+  }
+
+  // For synchronous actions (like "confirm") or immediate responses
+  return initialData;
+}
+
 async function callAgent(action, message) {
+  // Actions that require LLM (async): start, reply, revise
+  if (["start", "reply", "revise"].includes(action)) {
+    return callAgentAsync(action, message);
+  }
+  // Actions that are synchronous: confirm, poll
   const resp = await fetch("/api/agent/chat", {
     method:"POST", headers:{"Content-Type":"application/json"},
     body: JSON.stringify({action, panorama_url: state.currentPoint?.image_url||"", session_id: state.agentSessionId, message, lang: state.language||"cn"})
@@ -1475,39 +1512,7 @@ async function shareToCommunity() {
   // 2. Navigate to community immediately
   navigate("community");
 
-  // 3. Background 4K upscaling (silent, no overlay)
-  const fd = new FormData();
-  fd.append("prompt", "提升分辨率到4k，不要改变图像比例");
-  fd.append("resolution", "4K");
-  fd.append("aspect_ratio", "auto");
-  try {
-    fd.append("nano_file_url", originalUrl);
-  } catch(e) { return; }
-
-  try {
-    const resp = await fetch("/api/nano/generate", { method:"POST", body:fd });
-    const data = await resp.json();
-    if (data.error) return; // Silent fail, original stays
-    const tid = data.task_id;
-    const poll = setInterval(async () => {
-      try {
-        const r = await fetch(`/api/nano/result/${tid}`);
-        const d = await r.json();
-        if (d.status === "success" && d.image_url && postId) {
-          clearInterval(poll);
-          // Update community post with 4K image
-          await fetch(`/api/community/posts/${postId}`, {
-            method:"PUT", headers:{"Content-Type":"application/json"},
-            body: JSON.stringify({image_url: d.image_url})
-          });
-          // Refresh community view if user is on community page
-          if (state.route === "community") renderCommunity();
-        } else if (d.status === "failed") {
-          clearInterval(poll);
-        }
-      } catch(e) { clearInterval(poll); }
-    }, 5000);
-  } catch(e) {} // Silent fail
+  // 4K upscaling disabled to reduce image size and transmission cost
 }
 
 // ═══════════════════════════════════════
