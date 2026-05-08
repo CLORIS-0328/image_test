@@ -1054,7 +1054,7 @@ async function startAgent() {
       </div>`;
       const resp = await fetch("/api/agent/chat", {
         method:"POST", headers:{"Content-Type":"application/json"},
-        body: JSON.stringify({action:"start", panorama_url: state.currentPoint.image_url, session_id:"", message:""})
+        body: JSON.stringify({action:"start", panorama_url: state.currentPoint.image_url, session_id:"", message:"", lang: state.language||"cn"})
       });
       if (resp.status === 503) { state.useLLM = false; startAgentFallback(); return; }
       const data = await resp.json();
