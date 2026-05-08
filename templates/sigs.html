@@ -1087,7 +1087,7 @@ function startAgentFallback() {
 async function callAgent(action, message) {
   const resp = await fetch("/api/agent/chat", {
     method:"POST", headers:{"Content-Type":"application/json"},
-    body: JSON.stringify({action, panorama_url: state.currentPoint?.image_url||"", session_id: state.agentSessionId, message})
+    body: JSON.stringify({action, panorama_url: state.currentPoint?.image_url||"", session_id: state.agentSessionId, message, lang: state.language||"cn"})
   });
   if (!resp.ok) { const d = await resp.json(); throw new Error(d.error||"Agent error"); }
   return resp.json();
@@ -1133,7 +1133,7 @@ function updateAgentPhase(phase, options) {
   // Render option cards (skip confirm/revise - those have dedicated buttons)
   optsDiv.innerHTML = "";
   if (options && options.length > 0) {
-    var skipSet = {"确认并生成":1, "继续修改":1};
+    var skipSet = {"确认并生成":1, "继续修改":1, "Confirm & Generate":1, "Continue Editing":1};
     options.forEach(function(opt) {
       if (skipSet[opt]) return;
       var btn = document.createElement("button");
@@ -1143,16 +1143,22 @@ function updateAgentPhase(phase, options) {
     });
   }
 
+  var isEn = state.language === "en";
   confirmDiv.style.display = "none";
 
   // Always show text input for free-text interaction
   inputRow.style.display = "flex";
   var inp = inputRow.querySelector("input");
   if (phase === "confirming") {
-    inp.placeholder = "输入你的修改想法...";
+    inp.placeholder = isEn ? "Enter your revision ideas..." : "输入你的修改想法...";
+    // Localize confirm/revise button text
+    try {
+      confirmDiv.querySelector(".btn-primary").textContent = isEn ? "Confirm & Generate" : "确认并生成";
+      confirmDiv.querySelector(".btn-outline").textContent = isEn ? "Continue Editing" : "继续修改";
+    } catch(e) {}
     confirmDiv.style.display = "flex";
   } else {
-    inp.placeholder = "输入你的设计想法...";
+    inp.placeholder = isEn ? "Type your design idea..." : "输入你的设计想法...";
   }
 }
 

@@ -487,6 +487,7 @@ class AgentSession:
         self.phase = "guiding"   # guiding | confirming | confirmed
         self.final_prompt = ""
         self.design_summary = ""
+        self.lang = "cn"
 
 SYSTEM_PROMPT = """你是"小清"，一个校园设计助手 Agent。你的任务是帮助用户重新设计清华SIGS校园的某个场景。
 
@@ -531,6 +532,50 @@ SYSTEM_PROMPT = """你是"小清"，一个校园设计助手 Agent。你的任�
 - 选项简洁明了，不要与text内容重复
 - 如果设计概念中需要添加学校名称元素，必须使用完整全称：「清华大学深圳国际研究生院」，不可缩写或省略
 - 全景图是360° equirectangular投影，生成图像时必须确保画面左右边缘完全无缝衔接（元素、色彩、光影在左边缘和右边缘处完美对应），避免出现画面割裂"""
+
+SYSTEM_PROMPT_EN = """You are "Xiaoqing", a campus design assistant agent for Tsinghua SIGS (Shenzhen International Graduate School). Your job is to help users redesign scenes on the Tsinghua SIGS campus.
+
+## Current Scene
+The user has uploaded a 360° equirectangular panorama. Analyze the image carefully first.
+
+## Conversation Rules (5 Rounds)
+- Round 1: Describe the current scene (2-3 sentences, enthusiastic tone) and suggest 3-5 creative design directions.
+- Rounds 2-4: Go deeper based on user choices. Ask 1-2 specific questions per round, offer 3-5 new options.
+  - Round 2: Refine the theme/functional purpose
+  - Round 3: Refine the style/color palette
+  - Round 4: Refine specific elements/atmosphere
+- Round 5: Synthesize all information and present a design concept summary for confirmation. Use this format:
+  "Here is the design concept I've put together based on your ideas — let me know if it matches your vision:
+
+  【Design Concept Summary】
+  (Summarize the design concept in 2-3 paragraphs covering theme, style, elements, and atmosphere)
+
+  If everything looks good, click 'Confirm & Generate'. If you'd like adjustments, tell me what to change."
+  Options for this round: ["Confirm & Generate", "Continue Editing"]
+
+- If the user chooses 'Continue Editing', enter an extra round: adjust the concept based on feedback and present the summary again.
+
+## Output Format (CRITICAL: You MUST return strictly valid JSON)
+Your entire response must be a pure JSON object parseable by json.loads(). Do NOT output any text outside the JSON.
+
+Format:
+{
+  "text": "Your spoken message to the user (in English, 2-3 sentences, enthusiastic tone). Do NOT list options here — options are displayed separately as cards.",
+  "options": ["Option 1", "Option 2", "Option 3"],
+  "goal": {"domain": "English description or null", "style": "English description or null", "elements": "English description or null", "atmosphere": "English description or null", "special": "English description or null"}
+}
+
+Field Notes:
+- text: Your complete message to the user (in English). Do not include numbered options — they go in the options field.
+- options: String array, 3-5 options (use ["Confirm & Generate", "Continue Editing"] for the confirmation round). Keep each option concise (under 30 characters).
+- goal: Design goals object. All values in English. Round 1: fill domain, rest null. Rounds 2-4: progressively fill style/elements/atmosphere. Round 5: fill special and complete all fields. Use null for undetermined fields.
+
+## Constraints
+- 3-5 options per round (2 for the confirmation round)
+- Communicate in English
+- Keep options concise and distinct from the text content
+- If the design requires a school name, use the full name: 'Tsinghua Shenzhen International Graduate School'
+- The panorama is a 360° equirectangular projection: the generated image must have seamless continuity at left/right edges (elements, colors, lighting, shadows must match perfectly across the seam)"""
 
 
 def _call_llm(messages, max_tokens=800):
@@ -657,7 +702,9 @@ def agent_chat():
         if action == "start":
             # Reset session for new design conversation
             sess.panorama_url = panorama_url
-            sess.messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+            sess.lang = data.get("lang", "cn")
+            is_en = sess.lang == "en"
+            sess.messages = [{"role": "system", "content": SYSTEM_PROMPT_EN if is_en else SYSTEM_PROMPT}]
             sess.goal_fields = {"domain": None, "style": None, "elements": None, "atmosphere": None, "special": None}
             sess.round = 1
             sess.phase = "guiding"
@@ -669,8 +716,9 @@ def agent_chat():
             if not data_url:
                 return jsonify({"error": "Panorama image not found or too large"}), 400
 
+            user_text = "Please analyze this panorama and begin Round 1 guidance." if is_en else "请分析这张全景图，然后开始第1轮引导。"
             user_content = [
-                {"type": "text", "text": "请分析这张全景图，然后开始第1轮引导。"},
+                {"type": "text", "text": user_text},
                 {"type": "image_url", "image_url": {"url": data_url}}
             ]
             sess.messages.append({"role": "user", "content": user_content})
@@ -691,11 +739,14 @@ def agent_chat():
             if not msg:
                 return jsonify({"error": "message is required"}), 400
             sess.round += 1
+            is_en = sess.lang == "en"
             round_hint = ""
             if sess.round == 5:
-                round_hint = "\n[这是第5轮/最后一轮，请整合所有信息，输出设计概念总结并请求用户确认。]"
+                round_hint = ("\n[This is Round 5 / the final round. Synthesize all information, output the design concept summary, and ask the user to confirm.]"
+                             if is_en else "\n[这是第5轮/最后一轮，请整合所有信息，输出设计概念总结并请求用户确认。]")
             elif sess.round > 5:
-                round_hint = "\n[这是额外修改轮次，请根据用户反馈调整设计概念，然后再次展示总结和确认选项。]"
+                round_hint = ("\n[This is an extra revision round. Adjust the design concept based on user feedback, then present the summary and confirm options again.]"
+                             if is_en else "\n[这是额外修改轮次，请根据用户反馈调整设计概念，然后再次展示总结和确认选项。]")
             sess.messages.append({"role": "user", "content": msg + round_hint})
             llm_response = _call_llm(sess.messages)
             clean_text, options, goal = _parse_agent_json(llm_response)
@@ -704,7 +755,8 @@ def agent_chat():
                 sess.goal_fields.update({k: v for k, v in goal.items() if v is not None})
 
             # Check if this is the confirming phase (round 5+)
-            is_confirming = sess.round >= 5 and ("确认并生成" in clean_text or "确认并生成" in str(options))
+            confirm_keywords = "Confirm & Generate" if is_en else "确认并生成"
+            is_confirming = sess.round >= 5 and (confirm_keywords in clean_text or confirm_keywords in str(options))
             if is_confirming:
                 sess.phase = "confirming"
                 sess.design_summary = clean_text
@@ -712,7 +764,7 @@ def agent_chat():
             # Only show option cards during the 5-round guided conversation
             final_options = []
             if is_confirming:
-                final_options = ["确认并生成", "继续修改"]
+                final_options = ["Confirm & Generate", "Continue Editing"] if is_en else ["确认并生成", "继续修改"]
             elif sess.round <= 5:
                 final_options = options
 
@@ -727,8 +779,9 @@ def agent_chat():
         elif action == "confirm":
             sess.phase = "confirmed"
             sess.final_prompt = _compile_final_prompt(sess.goal_fields)
+            confirm_msg = "Great, let's generate your design!" if sess.lang == "en" else "好的，开始生成你的设计！"
             return jsonify({
-                "session_id": sess.id, "agent_text": "好的，开始生成你的设计！",
+                "session_id": sess.id, "agent_text": confirm_msg,
                 "round": sess.round, "phase": "confirmed",
                 "design_summary": sess.design_summary,
                 "final_prompt": sess.final_prompt,
@@ -738,8 +791,10 @@ def agent_chat():
         elif action == "revise":
             sess.phase = "guiding"
             sess.round += 1
-            feedback = msg or "我想调整一下设计概念"
-            sess.messages.append({"role": "user", "content": f"[继续修改] {feedback}"})
+            is_en = sess.lang == "en"
+            feedback = msg or ("I'd like to adjust the design concept" if is_en else "我想调整一下设计概念")
+            tag = "[Continue Editing]" if is_en else "[继续修改]"
+            sess.messages.append({"role": "user", "content": f"{tag} {feedback}"})
             llm_response = _call_llm(sess.messages)
             clean_text, options, goal = _parse_agent_json(llm_response)
             sess.messages.append({"role": "assistant", "content": llm_response})
@@ -747,7 +802,8 @@ def agent_chat():
                 sess.goal_fields.update({k: v for k, v in goal.items() if v is not None})
 
             # Check if revised response is confirming
-            is_confirming = "确认并生成" in clean_text or "确认并生成" in str(options)
+            confirm_keywords = "Confirm & Generate" if is_en else "确认并生成"
+            is_confirming = confirm_keywords in clean_text or confirm_keywords in str(options)
             if is_confirming:
                 sess.phase = "confirming"
                 sess.design_summary = clean_text
@@ -755,7 +811,7 @@ def agent_chat():
             # After round 5 (extra revision rounds), no option cards
             final_options = []
             if is_confirming:
-                final_options = ["确认并生成", "继续修改"]
+                final_options = ["Confirm & Generate", "Continue Editing"] if is_en else ["确认并生成", "继续修改"]
             # extra rounds never get option cards
 
             return jsonify({
