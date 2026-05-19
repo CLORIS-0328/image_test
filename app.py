@@ -28,7 +28,11 @@ from config import (
 )
 
 # New modules for concurrent safety
-from database import init_db, migrate_from_json
+from database import (
+    init_db, migrate_from_json, get_posts, verify_user_password,
+    get_user, user_survey_completed, create_survey, create_post,
+    create_project, get_project, update_post, delete_post
+)
 from rate_limit import check_rate_limit
 from async_tasks import submit_llm_task, get_task_result, cleanup_old_tasks
 
@@ -853,11 +857,14 @@ def _cleanup_sessions():
 def _get_protected_filenames():
     """Get filenames referenced by community posts (should never be deleted)."""
     protected = set()
-    posts = _load_json(COMMUNITY_FILE, [])
-    for p in posts:
-        url = p.get("image_url", "")
-        if url:
-            protected.add(os.path.basename(url))
+    try:
+        result = get_posts(page=1, per_page=10000)
+        for p in result.get("posts", []):
+            url = p.get("image_url", "")
+            if url:
+                protected.add(os.path.basename(url))
+    except Exception:
+        pass
     return protected
 
 
@@ -1332,7 +1339,7 @@ def auth_logout():
 @app.route("/api/auth/me", methods=["GET"])
 def auth_me():
     if session.get("username"):
-        from database import get_user
+        # get_user imported at top level
         u = get_user(session["username"])
         if u:
             return jsonify({"username": session["username"], "logged_in": True, "admin": u.get("admin", False), "survey_completed": u.get("survey_completed", False)})
@@ -1342,7 +1349,7 @@ def auth_me():
 @app.route("/api/survey", methods=["POST"])
 @_require_auth
 def submit_survey():
-    from database import user_survey_completed, create_survey
+    # user_survey_completed, create_survey imported at top level
     data = request.get_json() or {}
     username = session["username"]
 
@@ -1441,7 +1448,7 @@ def community_unlike_post(post_id):
 @app.route("/api/community/posts/<post_id>", methods=["DELETE"])
 @_require_auth
 def community_delete_post(post_id):
-    from database import get_user
+    # get_user imported at top level
     u = get_user(session["username"])
     if not u or not u.get("admin"):
         return jsonify({"error": "需要管理员权限"}), 403
