@@ -854,37 +854,9 @@ def _cleanup_sessions():
         print(f"[INFO] Cleaned {cleaned} expired agent sessions")
 
 
-def _get_protected_filenames():
-    """Get filenames referenced by community posts (should never be deleted)."""
-    protected = set()
-    try:
-        result = get_posts(page=1, per_page=10000)
-        for p in result.get("posts", []):
-            url = p.get("image_url", "")
-            if url:
-                protected.add(os.path.basename(url))
-    except Exception:
-        pass
-    return protected
-
-
 def _cleanup_temp_files():
-    """Remove old files from uploads/panorama dirs (older than 24h).
-    Converted dir files are only removed if NOT referenced by community posts."""
-    now = time.time()
-    max_age = 24 * 60 * 60
-    protected = _get_protected_filenames()
-    cleaned = 0
-    for folder in [UPLOAD_FOLDER, PANORAMA_FOLDER, CONVERT_FOLDER]:
-        if not os.path.isdir(folder):
-            continue
-        for f in os.listdir(folder):
-            fp = os.path.join(folder, f)
-            if os.path.isfile(fp) and f not in protected and now - os.path.getmtime(fp) > max_age:
-                os.remove(fp)
-                cleaned += 1
-    if cleaned:
-        print(f"[INFO] Cleaned {cleaned} temp files older than 24h")
+    """Image files are never automatically deleted."""
+    pass
 
 SYSTEM_PROMPT = """你是"小清"，一个校园设计助手 Agent。你的任务是帮助用户重新设计清华SIGS校园的某个场景。
 
