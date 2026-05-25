@@ -246,6 +246,21 @@ html, body { height:100%; overflow-x:hidden; font-family:-apple-system,BlinkMacS
 }
 #agent-options button:hover { border-color:var(--accent); background:rgba(124,58,237,.12); }
 #agent-input-row input::placeholder { color:rgba(255,255,255,.3); }
+#voice-btn {
+  flex-shrink:0; width:38px; height:38px; border-radius:50%;
+  border:1px solid rgba(255,255,255,.2); background:rgba(255,255,255,.06);
+  color:#fff; font-size:17px; cursor:pointer; transition:all .2s;
+  display:flex; align-items:center; justify-content:center;
+}
+#voice-btn:hover { background:rgba(124,58,237,.25); border-color:var(--accent); }
+#voice-btn.recording {
+  background:rgba(239,68,68,.25); border-color:#ef4444;
+  animation:voicePulse 1s ease-in-out infinite;
+}
+@keyframes voicePulse {
+  0%,100% { box-shadow:0 0 0 0 rgba(239,68,68,.5); }
+  50%      { box-shadow:0 0 0 6px rgba(239,68,68,0); }
+}
 
 /* Fallback hidden */
 #prompt-preview, #system-prompt-input { display:none; }
@@ -568,6 +583,7 @@ html, body { height:100%; overflow-x:hidden; font-family:-apple-system,BlinkMacS
       </div>
       <div id="agent-input-row" style="display:none;gap:8px;">
         <input type="text" id="agent-input" placeholder="输入你的想法..." onkeydown="if(event.key==='Enter') agentSendInput()" style="flex:1;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:10px 14px;color:#fff;font-size:14px;font-family:inherit;outline:none;">
+        <button id="voice-btn" title="语音输入" onclick="toggleVoiceInput()" style="display:none;">🎤</button>
         <button class="btn btn-primary btn-sm" onclick="agentSendInput()">发送</button>
       </div>
     </div>
@@ -1270,6 +1286,94 @@ async function agentSendInput() {
 window.agentConfirm = agentConfirm;
 window.agentRevise = agentRevise;
 window.agentSendInput = agentSendInput;
+
+// ═══════════════════════════════════════
+//  语音输入 (Web Speech API)
+// ═══════════════════════════════════════
+(function initVoiceInput() {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) return; // 浏览器不支持，按钮保持隐藏
+
+  const voiceBtn = document.getElementById("voice-btn");
+  if (voiceBtn) voiceBtn.style.display = "flex";
+
+  const recognition = new SpeechRecognition();
+  recognition.continuous = false;      // 说完一句自动停止
+  recognition.interimResults = true;   // 显示中间识别结果
+  recognition.maxAlternatives = 1;
+
+  let isRecording = false;
+  let finalTranscript = "";
+
+  function getLang() {
+    return (state.language === "en") ? "en-US" : "zh-CN";
+  }
+
+  recognition.onstart = function() {
+    isRecording = true;
+    finalTranscript = "";
+    const input = document.getElementById("agent-input");
+    if (input) {
+      input.placeholder = "🎤 正在听...";
+      input.value = "";
+    }
+    if (voiceBtn) {
+      voiceBtn.classList.add("recording");
+      voiceBtn.title = "点击停止";
+      voiceBtn.textContent = "⏹";
+    }
+  };
+
+  recognition.onresult = function(event) {
+    let interim = "";
+    for (let i = event.resultIndex; i < event.results.length; i++) {
+      const t = event.results[i][0].transcript;
+      if (event.results[i].isFinal) finalTranscript += t;
+      else interim += t;
+    }
+    const input = document.getElementById("agent-input");
+    if (input) input.value = finalTranscript + interim;
+  };
+
+  recognition.onend = function() {
+    isRecording = false;
+    const input = document.getElementById("agent-input");
+    if (input) {
+      input.placeholder = "输入你的想法...";
+      if (finalTranscript) input.value = finalTranscript;
+    }
+    if (voiceBtn) {
+      voiceBtn.classList.remove("recording");
+      voiceBtn.title = "语音输入";
+      voiceBtn.textContent = "🎤";
+    }
+    // 有识别结果则自动聚焦输入框，方便确认或编辑
+    if (finalTranscript && input) input.focus();
+  };
+
+  recognition.onerror = function(event) {
+    isRecording = false;
+    if (voiceBtn) {
+      voiceBtn.classList.remove("recording");
+      voiceBtn.textContent = "🎤";
+    }
+    const input = document.getElementById("agent-input");
+    if (input) input.placeholder = "输入你的想法...";
+    if (event.error === "not-allowed") {
+      alert("请在浏览器设置中允许麦克风权限，然后重试。");
+    }
+  };
+
+  window.toggleVoiceInput = function() {
+    if (isRecording) {
+      recognition.stop();
+    } else {
+      recognition.lang = getLang();
+      recognition.start();
+    }
+  };
+  window.toggleVoiceInput = window.toggleVoiceInput;
+})();
 
 function startGenerationWithPrompt(prompt) {
   state.compiledPrompt = prompt;
