@@ -5,6 +5,7 @@ Test script to verify the concurrent safety improvements.
 import os
 import sys
 import time
+import bcrypt
 
 # Add project root to path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -101,11 +102,6 @@ if __name__ == "__main__":
     print("=" * 50)
     print("Testing Concurrent Safety Improvements")
     print("=" * 50 + "\n")
-
-    try:
-        import bcrypt
-    except ImportError:
-        print("Warning: bcrypt not installed, skipping password tests")
 
     test_database()
     test_rate_limit()

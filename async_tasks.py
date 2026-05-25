@@ -3,11 +3,12 @@ Async task execution using a thread pool for long-running operations.
 Tasks are submitted and executed asynchronously, with results stored for later retrieval.
 """
 import os
+import sys
 import time
 import json
 import uuid
 import threading
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 from functools import wraps
 import queue
 
@@ -17,6 +18,17 @@ os.makedirs(TASKS_DIR, exist_ok=True)
 # Thread pool for background tasks
 _executor = None
 _task_queue = queue.Queue()
+
+# Per-task write locks to prevent concurrent file corruption
+_task_locks: dict = {}
+_task_locks_lock = threading.Lock()
+
+
+def _get_task_lock(task_id: str) -> threading.Lock:
+    with _task_locks_lock:
+        if task_id not in _task_locks:
+            _task_locks[task_id] = threading.Lock()
+        return _task_locks[task_id]
 
 
 def get_executor(max_workers: int = 4):
@@ -33,7 +45,7 @@ def task_path(task_id: str) -> str:
 
 
 def save_task_state(task_id: str, status: str, result=None, error=None):
-    """Save task state to file."""
+    """Save task state to file (thread-safe, cross-platform)."""
     data = {
         "task_id": task_id,
         "status": status,
@@ -41,10 +53,14 @@ def save_task_state(task_id: str, status: str, result=None, error=None):
         "error": error,
         "updated_at": time.time()
     }
-    temp_path = task_path(task_id) + ".tmp"
-    with open(temp_path, 'w') as f:
-        json.dump(data, f)
-    os.rename(temp_path, task_path(task_id))
+    filepath = task_path(task_id)
+    lock = _get_task_lock(task_id)
+    try:
+        with lock:
+            with open(filepath, 'w', encoding='utf-8') as f:
+                json.dump(data, f, ensure_ascii=False)
+    except Exception as e:
+        print(f"[ERROR] save_task_state failed for {task_id}: {e}", file=sys.stderr)
 
 
 def load_task_state(task_id: str):
@@ -53,9 +69,11 @@ def load_task_state(task_id: str):
     if not os.path.exists(filepath):
         return None
     try:
-        with open(filepath, 'r') as f:
-            return json.load(f)
-    except (json.JSONDecodeError, ValueError):
+        lock = _get_task_lock(task_id)
+        with lock:
+            with open(filepath, 'r', encoding='utf-8') as f:
+                return json.load(f)
+    except (json.JSONDecodeError, ValueError, OSError):
         return None
 
 
@@ -83,8 +101,11 @@ def submit_task(func, *args, **kwargs):
             save_task_state(task_id, "completed", result=result)
             return result
         except Exception as e:
-            save_task_state(task_id, "failed", error=str(e))
-            raise
+            import traceback
+            err_msg = str(e)
+            print(f"[ERROR] Task {task_id} failed: {err_msg}", file=sys.stderr)
+            traceback.print_exc(file=sys.stderr)
+            save_task_state(task_id, "failed", error=err_msg)
 
     executor.submit(task_wrapper)
     return task_id

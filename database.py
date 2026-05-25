@@ -140,15 +140,31 @@ def migrate_from_json():
     # Migrate users
     users_file = os.path.join(data_dir, "users.json")
     if os.path.exists(users_file):
-        with open(users_file, 'r') as f:
+        with open(users_file, 'r', encoding='utf-8') as f:
             users = json.load(f)
         with get_db_cursor() as cur:
             for username, data in users.items():
                 try:
+                    raw_pw = data.get('password', '')
+                    # Detect password format
+                    if raw_pw.startswith(('$2b$', '$2a$', '$2y$')):
+                        # Already bcrypt
+                        password_hash = raw_pw
+                    elif len(raw_pw) == 64 and all(c in '0123456789abcdef' for c in raw_pw):
+                        # Legacy SHA-256 hex hash — keep as-is, verify_user_password handles it
+                        password_hash = raw_pw
+                    elif raw_pw:
+                        # Plaintext password — hash with bcrypt now
+                        password_hash = bcrypt.hashpw(raw_pw.encode(), bcrypt.gensalt()).decode()
+                        print(f"[INFO] Re-hashed plaintext password for user: {username}")
+                    else:
+                        # Empty password — locked account
+                        password_hash = bcrypt.hashpw(os.urandom(32).hex().encode(), bcrypt.gensalt()).decode()
+                        print(f"[WARN] Empty password for user {username}, account locked")
                     cur.execute("""
                         INSERT OR IGNORE INTO users (username, password_hash, created_at, admin, survey_completed)
                         VALUES (?, ?, ?, ?, ?)
-                    """, (username, data.get('password', ''), data.get('created_at', time.time()),
+                    """, (username, password_hash, data.get('created_at', time.time()),
                           int(data.get('admin', False)), int(data.get('survey_completed', False))))
                 except Exception as e:
                     print(f"[WARN] Failed to migrate user {username}: {e}")
@@ -157,7 +173,7 @@ def migrate_from_json():
     # Migrate posts
     posts_file = os.path.join(data_dir, "community_posts.json")
     if os.path.exists(posts_file):
-        with open(posts_file, 'r') as f:
+        with open(posts_file, 'r', encoding='utf-8') as f:
             posts = json.load(f)
         with get_db_cursor() as cur:
             for post in posts:
@@ -183,7 +199,7 @@ def migrate_from_json():
     # Migrate projects
     projects_file = os.path.join(data_dir, "projects.json")
     if os.path.exists(projects_file):
-        with open(projects_file, 'r') as f:
+        with open(projects_file, 'r', encoding='utf-8') as f:
             projects = json.load(f)
         with get_db_cursor() as cur:
             for proj in projects:
@@ -204,7 +220,7 @@ def migrate_from_json():
     # Migrate surveys
     surveys_file = os.path.join(data_dir, "surveys.json")
     if os.path.exists(surveys_file):
-        with open(surveys_file, 'r') as f:
+        with open(surveys_file, 'r', encoding='utf-8') as f:
             surveys = json.load(f)
         with get_db_cursor() as cur:
             for survey in surveys:
@@ -247,8 +263,24 @@ def verify_user_password(username: str, password: str) -> bool:
     user = get_user(username)
     if not user:
         return False
+    stored = user['password_hash']
     try:
-        return bcrypt.checkpw(password.encode(), user['password_hash'].encode())
+        # Modern bcrypt hash
+        if stored.startswith(('$2b$', '$2a$', '$2y$')):
+            return bcrypt.checkpw(password.encode(), stored.encode())
+        # Legacy SHA-256 hex hash (64 hex chars) — used by old system
+        if len(stored) == 64 and all(c in '0123456789abcdef' for c in stored):
+            import hashlib
+            if hashlib.sha256(password.encode()).hexdigest() == stored:
+                # Upgrade to bcrypt transparently on successful login
+                new_hash = bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
+                with get_db_cursor() as cur:
+                    cur.execute(
+                        "UPDATE users SET password_hash = ? WHERE username = ?",
+                        (new_hash, username)
+                    )
+                return True
+        return False
     except Exception:
         return False
 
@@ -367,6 +399,13 @@ def user_liked_post(post_id: str, username: str) -> bool:
     with get_db_cursor() as cur:
         cur.execute("SELECT 1 FROM post_likes WHERE post_id = ? AND username = ?", (post_id, username))
         return cur.fetchone() is not None
+
+
+def get_user_liked_posts(username: str) -> set:
+    """Return set of post IDs liked by the given user."""
+    with get_db_cursor() as cur:
+        cur.execute("SELECT post_id FROM post_likes WHERE username = ?", (username,))
+        return {row['post_id'] for row in cur.fetchall()}
 
 
 def delete_post(post_id: str):

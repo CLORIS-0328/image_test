@@ -479,7 +479,8 @@
                             downloadBtn.onclick = () => {
                                 const a = document.createElement("a");
                                 a.href = data.image_url;
-                                a.download = taskId + ".png";
+                                const urlExt = (data.image_url.split('.').pop().split('?')[0] || 'jpg').toLowerCase();
+                                a.download = taskId + "." + urlExt;
                                 a.click();
                             };
                         } else if (data.raw_data) {
@@ -490,6 +491,11 @@
                         clearInterval(pollingTimer);
                         pollingTimer = null;
                         showStatus("生成失败: " + (data.message || "未知错误"), "error");
+                        generateBtn.disabled = false;
+                    } else if (data.status === "error") {
+                        clearInterval(pollingTimer);
+                        pollingTimer = null;
+                        showStatus("查询出错: " + (data.error || "服务器错误"), "error");
                         generateBtn.disabled = false;
                     }
                 } catch (err) {

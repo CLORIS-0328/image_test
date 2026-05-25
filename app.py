@@ -31,7 +31,11 @@ from config import (
 from database import (
     init_db, migrate_from_json, get_posts, verify_user_password,
     get_user, user_survey_completed, create_survey, create_post,
-    create_project, get_project, update_post, delete_post
+    create_project, get_project, update_post, delete_post,
+    create_user, set_user_survey_completed,
+    get_post, like_post, unlike_post, user_liked_post,
+    get_user_posts, get_posts_by_panorama, get_user_liked_posts,
+    get_user_projects, update_project_status, delete_project,
 )
 from rate_limit import check_rate_limit
 from async_tasks import submit_llm_task, get_task_result, cleanup_old_tasks
@@ -56,9 +60,13 @@ if not _secret:
     else:
         # Use cryptographically secure random bytes for session secret
         _secret = secrets.token_hex(32)  # 64 hex characters, 256 bits
-        # Write with restrictive permissions
-        with open(_secret_file, "w", mode=0o600) as f:
+        with open(_secret_file, "w") as f:
             f.write(_secret)
+        # Restrict permissions on Unix (ignored on Windows)
+        try:
+            os.chmod(_secret_file, 0o600)
+        except Exception:
+            pass
 app.secret_key = _secret
 app.config["MAX_CONTENT_LENGTH"] = MAX_CONTENT_LENGTH
 
@@ -199,19 +207,40 @@ MIME_MAP = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
 
 
 def _upload_to_hosting(image_data, filename):
-    """Upload image to tmpfiles.org, return public download URL."""
-    ext = os.path.splitext(filename)[1].lower() if filename else ".png"
-    content_type = MIME_MAP.get(ext, "image/png")
+    """Upload image to public hosting, return download URL.
+    Uses litterbox.catbox.moe (1h TTL) as primary; tmpfiles.org as fallback.
+    """
+    ext = os.path.splitext(filename)[1].lower() if filename else ".jpg"
+    content_type = MIME_MAP.get(ext, "image/jpeg")
+    fname = filename or f"image{ext}"
+
+    # Primary: litterbox.catbox.moe (reliable, 1h TTL, accessible from China)
+    try:
+        resp = requests.post(
+            "https://litterbox.catbox.moe/resources/internals/api.php",
+            data={"reqtype": "fileupload", "time": "1h"},
+            files={"fileToUpload": (fname, image_data, content_type)},
+            timeout=30
+        )
+        resp.raise_for_status()
+        url = resp.text.strip()
+        if url.startswith("https://"):
+            print(f"[INFO] Image uploaded to catbox: {url}")
+            return url
+    except Exception as e:
+        print(f"[WARN] catbox upload failed: {e}, falling back to tmpfiles.org")
+
+    # Fallback: tmpfiles.org
     resp = requests.post(TMPFILES_UPLOAD_URL,
-                         files={"file": (filename or "image.png", image_data, content_type)},
+                         files={"file": (fname, image_data, content_type)},
                          timeout=30)
     resp.raise_for_status()
     result = resp.json()
     if result.get("status") != "success":
         raise Exception("图床上传失败: " + str(result))
-    # Convert http://tmpfiles.org/xxx/file.png -> https://tmpfiles.org/dl/xxx/file.png
     raw_url = result["data"]["url"]
     dl_url = raw_url.replace("http://tmpfiles.org/", "https://tmpfiles.org/dl/")
+    print(f"[INFO] Image uploaded to tmpfiles: {dl_url}")
     return dl_url
 
 
@@ -352,9 +381,6 @@ def serve_thumbnail(subpath):
         return send_from_directory(THUMB_DIR, thumb_filename, mimetype="image/webp")
     except Exception:
         return send_from_directory(source_dir, source_file)
-    resp = requests.get(QUERY_URL, headers={"Authorization": API_KEY},
-                        params={"id": task_id}, timeout=30)
-    return resp.json()
 
 
 @app.route("/")
@@ -652,7 +678,7 @@ def nano_generate():
         except requests.RequestException as e:
             return jsonify({"error": f"图床上传失败: {str(e)}"}), 500
     elif nano_file_url:
-        local_path = _safe_path(nano_file_url, allowed_dir_key='panorama')
+        local_path = _safe_path(nano_file_url)
         if local_path and os.path.exists(local_path):
             try:
                 with open(local_path, "rb") as f:
@@ -1065,7 +1091,7 @@ def agent_chat():
             return jsonify({"error": "AI助手请求过于频繁，请稍后再试", "retry_after": reset_time}), 429
     elif action == "poll":
         # Polling can be more frequent
-        is_limited, remaining, reset_time = check_rate_limit(f"agent_poll:{ip}", max_hits=30, window=60)
+        is_limited, remaining, reset_time = check_rate_limit(f"agent_poll:{ip}", max_hits=60, window=60)
         if is_limited:
             return jsonify({"error": "轮询过于频繁", "retry_after": reset_time}), 429
 
@@ -1353,7 +1379,13 @@ def submit_survey():
 def community_posts():
     page = request.args.get("page", 1, type=int)
     per_page = request.args.get("per_page", 12, type=int)
-    return jsonify(get_posts(page=page, per_page=per_page))
+    result = get_posts(page=page, per_page=per_page)
+    username = session.get("username")
+    if username:
+        liked_set = get_user_liked_posts(username)
+        for post in result.get("items", []):
+            post["liked_by_me"] = post["id"] in liked_set
+    return jsonify(result)
 
 
 @app.route("/api/community/posts", methods=["POST"])
@@ -1484,7 +1516,7 @@ def create_project_route():
         except requests.RequestException as e:
             return jsonify({"error": f"图床上传失败: {str(e)}"}), 500
     elif panorama_file_url:
-        local_path = _safe_path(panorama_file_url, allowed_dir_key='panorama')
+        local_path = _safe_path(panorama_file_url)
         if local_path and os.path.exists(local_path):
             try:
                 with open(local_path, "rb") as f:
@@ -1556,7 +1588,7 @@ def project_status(project_id):
                 update_project_status(project_id, session["username"], "done", jpg_url)
                 project["status"] = "done"
                 project["result_url"] = jpg_url
-            elif status == -1 and data.get("message"):
+            elif status in (3, -1):
                 update_project_status(project_id, session["username"], "failed")
                 project["status"] = "failed"
 

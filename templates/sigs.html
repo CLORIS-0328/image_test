@@ -900,6 +900,11 @@ function initMapPage() {
 async function loadMapPoints() {
   const resp = await fetch("/api/map/points");
   const pts = await resp.json();
+  if (!Array.isArray(pts)) {
+    console.error("Failed to load map points:", pts);
+    document.getElementById("point-count").textContent = t("map_points",{n:0});
+    return;
+  }
   state.mapPoints = pts;
   allPoints = pts;
   window.allPoints = pts;
@@ -1083,7 +1088,7 @@ function startAgentFallback() {
 }
 
 // Helper for async LLM calls that require polling
-async function callAgentAsync(action, message, pollIntervalMs = 500, maxPolls = 120) {
+async function callAgentAsync(action, message, pollIntervalMs = 2000, maxPolls = 120) {
   const resp = await fetch("/api/agent/chat", {
     method:"POST", headers:{"Content-Type":"application/json"},
     body: JSON.stringify({action, panorama_url: state.currentPoint?.image_url||"", session_id: state.agentSessionId, message, lang: state.language||"cn"})
@@ -1093,12 +1098,16 @@ async function callAgentAsync(action, message, pollIntervalMs = 500, maxPolls = 
 
   // If response contains async_task_id, poll for result
   if (initialData.async_task_id && initialData.status === "processing") {
-    const taskId = initialData.async_task_id;
+    // Update session_id immediately so polling uses the correct session
+    if (initialData.session_id) {
+      state.agentSessionId = initialData.session_id;
+    }
+    const pollSessionId = initialData.session_id || state.agentSessionId;
     for (let i = 0; i < maxPolls; i++) {
       await new Promise(r => setTimeout(r, pollIntervalMs));
       const pollResp = await fetch("/api/agent/chat", {
         method:"POST", headers:{"Content-Type":"application/json"},
-        body: JSON.stringify({action:"poll", session_id: state.agentSessionId})
+        body: JSON.stringify({action:"poll", session_id: pollSessionId})
       });
       if (!pollResp.ok) { const d = await pollResp.json(); throw new Error(d.error||"Poll error"); }
       const pollData = await pollResp.json();
@@ -1272,14 +1281,18 @@ function startGenerationWithPrompt(prompt) {
 
 function renderRound() {
   const r = state.designRound - 1;
+  const genBtn = document.getElementById("agent-generate-btn");
   if (r >= 4) {
-    document.getElementById("agent-generate-btn").disabled = false;
+    if (genBtn) genBtn.disabled = false;
     return;
   }
   const cat = ROUNDS[r];
-  document.getElementById("agent-round-label").textContent = t("agent_round",{r:state.designRound});
-  document.getElementById("agent-round-title").textContent = getRoundName(r);
+  const labelEl = document.getElementById("agent-round-label");
+  if (labelEl) labelEl.textContent = t("agent_round",{r:state.designRound});
+  const titleEl = document.getElementById("agent-round-title");
+  if (titleEl) titleEl.textContent = getRoundName(r);
   const grid = document.getElementById("agent-options");
+  if (!grid) return;
   grid.innerHTML = "";
   OPTIONS[cat].forEach(opt => {
     const sel = state.designSelections[cat] === opt.id;
@@ -1297,14 +1310,17 @@ function selectOption(cat, optId) {
   const prompt = compilePrompt(state.designSelections);
   state.compiledPrompt = prompt;
   state.systemPrompt = prompt;
-  document.getElementById("prompt-text").textContent = prompt;
-  document.getElementById("system-prompt-input").value = prompt;
+  const promptEl = document.getElementById("prompt-text");
+  if (promptEl) promptEl.textContent = prompt;
+  const sysInput = document.getElementById("system-prompt-input");
+  if (sysInput) sysInput.value = prompt;
   renderRound();
   if (state.designRound >= 4) {
     // All rounds complete — re-render round 4 with selection highlighted
     state.designRound = 4;
     renderRound();
-    document.getElementById("agent-generate-btn").disabled = false;
+    const genBtn = document.getElementById("agent-generate-btn");
+    if (genBtn) genBtn.disabled = false;
   }
 }
 
@@ -1453,7 +1469,9 @@ function startProjectPolling(projectId) {
     attempts++;
     try {
       const resp = await fetch(`/api/projects/${projectId}/status`);
+      if (!resp.ok) { clearInterval(timer); return; }
       const proj = await resp.json();
+      if (proj.error) { clearInterval(timer); return; }
       state.activeProjects[projectId] = proj;
       if (proj.status === "done") {
         clearInterval(timer);
@@ -1478,6 +1496,13 @@ function startProjectPolling(projectId) {
       } else if (proj.status === "failed") {
         clearInterval(timer);
         state.activeProjects[projectId]._timer = null;
+        // 失败时关闭生成遮罩，刷新项目列表显示"生成失败"
+        if (state.genProjectId === projectId) {
+          resetGenOverlay();
+          state.genProjectId = null;
+          alert("作品生成失败：" + (proj.error || "速创 API 返回失败，请稍后重试"));
+        }
+        loadMyDesigns();
       }
     } catch(e) { console.warn("Project poll error:", e); }
     if (attempts > 200) { clearInterval(timer); }
@@ -1490,6 +1515,7 @@ function editMore() {
 }
 
 async function shareToCommunity() {
+  if (!state.loggedIn) { navigate("auth"); return; }
   if (!state.genResult) return;
   const originalUrl = state.genResult.image_url;
   const prompt = state.genResult.prompt;
@@ -1505,8 +1531,14 @@ async function shareToCommunity() {
   let postId = null;
   try {
     const resp = await fetch("/api/community/posts", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(postData)});
+    if (!resp.ok) {
+      const err = await resp.json().catch(()=>({}));
+      alert("分享失败: " + (err.error || resp.statusText));
+      return;
+    }
     const post = await resp.json();
     postId = post.id;
+    if (!postId) { alert("分享失败：服务器未返回帖子 ID"); return; }
   } catch(e) { alert("分享失败: "+e.message); return; }
 
   // 2. Navigate to community immediately
@@ -1533,6 +1565,12 @@ async function renderCommunity(page) {
     var data = await resp.json();
     state.communityPosts = data.items || [];
     state.communityTotal = data.total || 0;
+    // Sync server-side liked_by_me into local state (overrides stale localStorage)
+    state.communityPosts.forEach(function(p) {
+      if (typeof p.liked_by_me !== "undefined") {
+        state.userLikes[p.id] = p.liked_by_me;
+      }
+    });
   } catch(e) { state.communityPosts = []; state.communityTotal = 0; }
   var posts = [...state.communityPosts];
   if (state.communitySort === "hot") posts.sort(function(a,b){ return b.likes - a.likes; });
@@ -1543,8 +1581,10 @@ async function renderCommunity(page) {
   } else {
     grid.innerHTML = posts.map(function(p) {
       var delBtn = state.isAdmin ? '<button data-delete="' + p.id + '" onclick="event.stopPropagation();if(confirm(\'确认删除？\')){fetch(\'/api/community/posts/' + p.id + '\',{method:\'DELETE\'}).then(function(r){return r.json()}).then(function(d){if(d.error)alert(d.error);else location.reload();})}" style="position:absolute;top:6px;right:6px;width:28px;height:28px;border-radius:50%;border:2px solid #fff;background:rgba(255,0,0,.85);color:#fff;cursor:pointer;font-size:16px;line-height:1;z-index:10;pointer-events:auto;">×</button>' : '';
+      var imgUrl = p.image_url || "";
+      var thumbSrc = (imgUrl.startsWith("http://") || imgUrl.startsWith("https://")) ? imgUrl : "/thumb" + imgUrl;
       return '<div class="community-card" style="position:relative;" data-pano="' + p.id + '" style="cursor:pointer;">' +
-        '<img src="/thumb' + p.image_url + '" alt="design" loading="lazy" onerror="this.src=\'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22300%22 height=%22180%22><rect fill=%22%231a1030%22 width=%22300%22 height=%22180%22/><text fill=%22%23aaa%22 x=%22150%22 y=%2295%22 text-anchor=%22middle%22 font-size=%2214%22>Image N/A</text></svg>\'">' +
+        '<img src="' + thumbSrc + '" alt="design" loading="lazy" onerror="this.src=\'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22300%22 height=%22180%22><rect fill=%22%231a1030%22 width=%22300%22 height=%22180%22/><text fill=%22%23aaa%22 x=%22150%22 y=%2295%22 text-anchor=%22middle%22 font-size=%2214%22>Image N/A</text></svg>\'">' +
         '<div class="card-body">' +
           '<div class="card-prompt">' + (p.prompt||"") + '</div>' +
           '<div class="card-meta">' +
@@ -1607,15 +1647,22 @@ function loadMyDesigns(page) {
     });
     grid.innerHTML = projects.map(function(p) {
       var isDone = p.status === "done";
+      var isFailed = p.status === "failed";
       var statusBadge = isDone
         ? '<span style="position:absolute;top:6px;right:6px;background:#22c55e;color:#fff;font-size:10px;padding:2px 8px;border-radius:8px;z-index:2;">已完成</span>'
-        : '<span style="position:absolute;top:6px;right:6px;background:rgba(234,179,8,.9);color:#000;font-size:10px;padding:2px 8px;border-radius:8px;z-index:2;animation:pulse 1.5s ease-in-out infinite;">生成中</span>';
+        : isFailed
+          ? '<span style="position:absolute;top:6px;right:6px;background:#ef4444;color:#fff;font-size:10px;padding:2px 8px;border-radius:8px;z-index:2;">生成失败</span>'
+          : '<span style="position:absolute;top:6px;right:6px;background:rgba(234,179,8,.9);color:#000;font-size:10px;padding:2px 8px;border-radius:8px;z-index:2;animation:pulse 1.5s ease-in-out infinite;">生成中</span>';
       var imgSrc = isDone ? p.result_url : p.panorama_url;
+      var imgSrcStr = imgSrc || "";
+      var projectThumb = (imgSrcStr.startsWith("http://") || imgSrcStr.startsWith("https://")) ? imgSrcStr : "/thumb" + imgSrcStr;
       var onclick = isDone
         ? "event.stopPropagation();viewProjectResult('" + p.id + "','" + p.result_url + "','" + (p.point_lat||"") + "','" + (p.point_lon||"") + "')"
-        : "event.stopPropagation();showProjectProgress('" + p.id + "')";
+        : isFailed
+          ? "event.stopPropagation();alert('该作品生成失败，请重新提交。')"
+          : "event.stopPropagation();showProjectProgress('" + p.id + "')";
       return '<div style="position:relative;border-radius:10px;overflow:hidden;cursor:pointer;border:1px solid rgba(255,255,255,.08);transition:all .2s;" onmouseover="this.style.borderColor=\'var(--accent)\'" onmouseout="this.style.borderColor=\'rgba(255,255,255,.08)\'" onclick="' + onclick + '">' +
-        '<img src="/thumb' + imgSrc + '" style="width:100%;height:100px;object-fit:cover;" loading="lazy" onerror="this.style.display=\'none\'">' +
+        '<img src="' + projectThumb + '" style="width:100%;height:100px;object-fit:cover;" loading="lazy" onerror="this.style.display=\'none\'">' +
         statusBadge +
         '<div style="padding:8px;font-size:11px;color:var(--text2);">' + (p.prompt||"").substring(0,40) + '...</div>' +
       '</div>';
