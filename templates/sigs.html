@@ -1168,6 +1168,7 @@ function safeSet(elId, prop, val) { try { document.getElementById(elId)[prop] = 
 function safeStyle(elId, prop, val) { try { document.getElementById(elId).style[prop] = val; } catch(e) {} }
 
 async function startAgent() {
+  state.agentSessionId = null;
   state.genResult = null;
   state.genProjectId = null;
   resetGenOverlay();
@@ -1242,11 +1243,17 @@ async function callAgentAsync(action, message, pollIntervalMs = 2000, maxPolls =
       state.agentSessionId = initialData.session_id;
     }
     const pollSessionId = initialData.session_id || state.agentSessionId;
+    const pollTaskId = initialData.async_task_id;
     for (let i = 0; i < maxPolls; i++) {
       await new Promise(r => setTimeout(r, pollIntervalMs));
       const pollResp = await fetch("/api/agent/chat", {
         method:"POST", headers:{"Content-Type":"application/json"},
-        body: JSON.stringify({action:"poll", session_id: pollSessionId})
+        body: JSON.stringify({
+          action: "poll",
+          session_id: pollSessionId,
+          async_task_id: pollTaskId,
+          lang: state.language || "cn"
+        })
       });
       if (!pollResp.ok) { const d = await pollResp.json(); throw new Error(d.error||"Poll error"); }
       const pollData = await pollResp.json();

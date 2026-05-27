@@ -833,8 +833,11 @@ class AgentSession:
             "lang": self.lang, "last_active": self.last_active,
             "llm_task_id": self.llm_task_id,
         }
-        with open(self._path(), "w", encoding="utf-8") as f:
+        path = self._path()
+        tmp_path = path + ".tmp"
+        with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False)
+        os.replace(tmp_path, path)
 
     @classmethod
     def load(cls, session_id):
@@ -1096,14 +1099,13 @@ def agent_chat():
         if is_limited:
             return jsonify({"error": "轮询过于频繁", "retry_after": reset_time}), 429
 
-    # Load or create session
+    async_task_id = data.get("async_task_id", "").strip()
     sess = AgentSession.load(session_id) if session_id else None
-    if not sess:
-        sess = AgentSession()
 
     try:
         if action == "start":
-            # Reset session for new design conversation
+            # Always start a fresh session for a new design conversation
+            sess = AgentSession()
             sess.panorama_url = panorama_url
             sess.lang = data.get("lang", "cn")
             is_en = sess.lang == "en"
@@ -1142,6 +1144,8 @@ def agent_chat():
             })
 
         elif action == "reply":
+            if not sess:
+                return jsonify({"error": "Session not found"}), 404
             sess.last_active = time.time()
             if not msg:
                 return jsonify({"error": "message is required"}), 400
@@ -1169,6 +1173,8 @@ def agent_chat():
             })
 
         elif action == "confirm":
+            if not sess:
+                return jsonify({"error": "Session not found"}), 404
             sess.last_active = time.time()
             sess.phase = "confirmed"
             sess.final_prompt = _compile_final_prompt(sess.goal_fields)
@@ -1183,6 +1189,8 @@ def agent_chat():
             })
 
         elif action == "revise":
+            if not sess:
+                return jsonify({"error": "Session not found"}), 404
             sess.last_active = time.time()
             sess.phase = "guiding"
             sess.round += 1
@@ -1204,12 +1212,17 @@ def agent_chat():
             })
 
         elif action == "poll":
-            # Poll for async LLM task result
-            if not sess.llm_task_id:
+            if session_id and not sess:
+                return jsonify({"error": "Session not found"}), 404
+
+            task_id = async_task_id or (sess.llm_task_id if sess else "")
+            if not task_id:
                 return jsonify({"error": "No pending LLM task"}), 400
 
-            task_result = get_task_result(sess.llm_task_id)
+            task_result = get_task_result(task_id)
             if task_result["status"] == "completed":
+                if not sess:
+                    return jsonify({"error": "Session not found"}), 404
                 llm_response = task_result["result"]
                 clean_text, options, goal = _parse_agent_json(llm_response)
                 sess.messages.append({"role": "assistant", "content": llm_response})
@@ -1242,12 +1255,18 @@ def agent_chat():
                     "status": "completed"
                 })
             elif task_result["status"] == "failed":
-                sess.llm_task_id = None
-                sess.save()
+                if sess:
+                    sess.llm_task_id = None
+                    sess.save()
                 return jsonify({
                     "error": f"LLM processing failed: {task_result.get('error', 'Unknown error')}",
                     "status": "failed"
                 }), 500
+            elif task_result["status"] == "not_found":
+                return jsonify({
+                    "status": "processing",
+                    "message": "LLM task initializing..."
+                })
             else:
                 return jsonify({
                     "status": "processing",
@@ -1617,25 +1636,33 @@ def project_status(project_id):
         try:
             result = _query_result(project["task_id"])
         except requests.RequestException:
-            return jsonify({"status": "generating"})
+            return jsonify(project)
 
         code = result.get("code")
+        if code != 200:
+            err_msg = result.get("msg", "查询失败")
+            update_project_status(project_id, session["username"], "failed")
+            project["status"] = "failed"
+            project["error"] = err_msg
+            return jsonify(project)
+
         data = result.get("data", {})
-        if code == 200:
-            status = data.get("status", -1)
-            result_list = data.get("result", [])
-            if status == 2 and result_list:
-                png_url = result_list[0]
-                try:
-                    jpg_url = _convert_to_jpg(png_url)
-                except Exception:
-                    jpg_url = png_url
-                update_project_status(project_id, session["username"], "done", jpg_url)
-                project["status"] = "done"
-                project["result_url"] = jpg_url
-            elif status in (3, -1):
-                update_project_status(project_id, session["username"], "failed")
-                project["status"] = "failed"
+        status = data.get("status", -1)
+        result_list = data.get("result", [])
+        fail_msg = data.get("message", "") or result.get("msg", "生成失败")
+        if status == 2 and result_list:
+            png_url = result_list[0]
+            try:
+                jpg_url = _convert_to_jpg(png_url)
+            except Exception:
+                jpg_url = png_url
+            update_project_status(project_id, session["username"], "done", jpg_url)
+            project["status"] = "done"
+            project["result_url"] = jpg_url
+        elif status in (3, -1):
+            update_project_status(project_id, session["username"], "failed")
+            project["status"] = "failed"
+            project["error"] = fail_msg
 
     return jsonify(project)
 
