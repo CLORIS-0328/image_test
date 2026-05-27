@@ -57,10 +57,15 @@ def init_db():
                 password_hash TEXT NOT NULL,
                 created_at REAL NOT NULL,
                 admin INTEGER DEFAULT 0,
-                survey_completed INTEGER DEFAULT 0
+                survey_completed INTEGER DEFAULT 0,
+                researcher INTEGER DEFAULT 0
             )
         """)
         cur.execute("CREATE INDEX IF NOT EXISTS idx_users_created ON users(created_at)")
+        try:
+            cur.execute("ALTER TABLE users ADD COLUMN researcher INTEGER DEFAULT 0")
+        except sqlite3.OperationalError:
+            pass
 
         # Community posts table
         cur.execute("""
@@ -74,11 +79,16 @@ def init_db():
                 selections TEXT,
                 timestamp REAL NOT NULL,
                 likes INTEGER DEFAULT 0,
+                source TEXT DEFAULT 'game',
                 FOREIGN KEY (author) REFERENCES users(username)
             )
         """)
         cur.execute("CREATE INDEX IF NOT EXISTS idx_posts_timestamp ON community_posts(timestamp DESC)")
         cur.execute("CREATE INDEX IF NOT EXISTS idx_posts_author ON community_posts(author)")
+        try:
+            cur.execute("ALTER TABLE community_posts ADD COLUMN source TEXT DEFAULT 'game'")
+        except sqlite3.OperationalError:
+            pass
 
         # Post likes table (many-to-many)
         cur.execute("""
@@ -293,33 +303,46 @@ def set_user_survey_completed(username: str):
 # Post operations
 def create_post(post_data: dict) -> dict:
     post_id = post_data.get('id', str(uuid.uuid4()))
+    source = post_data.get('source', 'game')
     with get_db_cursor() as cur:
         cur.execute("""
             INSERT INTO community_posts
-            (id, author, prompt, image_url, original_pano, point_id, selections, timestamp, likes)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (id, author, prompt, image_url, original_pano, point_id, selections, timestamp, likes, source)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (post_id, post_data['author'], post_data['prompt'], post_data.get('image_url'),
               post_data.get('original_pano'), post_data.get('point_id'),
               json.dumps(post_data.get('selections', {})), post_data.get('timestamp', time.time()),
-              0))
+              0, source))
     post_data['id'] = post_id
     post_data['likes'] = 0
+    post_data['source'] = source
     return post_data
 
 
-def get_posts(page: int = 1, per_page: int = 12) -> dict:
+def get_posts(page: int = 1, per_page: int = 12, source: str = None) -> dict:
     offset = (page - 1) * per_page
     with get_db_cursor() as cur:
-        cur.execute("SELECT COUNT(*) as total FROM community_posts")
-        total = cur.fetchone()['total']
-
-        cur.execute("""
-            SELECT id, author, prompt, image_url, original_pano, point_id,
-                   selections, timestamp, likes
-            FROM community_posts
-            ORDER BY timestamp DESC
-            LIMIT ? OFFSET ?
-        """, (per_page, offset))
+        if source:
+            cur.execute("SELECT COUNT(*) as total FROM community_posts WHERE source = ?", (source,))
+            total = cur.fetchone()['total']
+            cur.execute("""
+                SELECT id, author, prompt, image_url, original_pano, point_id,
+                       selections, timestamp, likes, source
+                FROM community_posts
+                WHERE source = ?
+                ORDER BY timestamp DESC
+                LIMIT ? OFFSET ?
+            """, (source, per_page, offset))
+        else:
+            cur.execute("SELECT COUNT(*) as total FROM community_posts")
+            total = cur.fetchone()['total']
+            cur.execute("""
+                SELECT id, author, prompt, image_url, original_pano, point_id,
+                       selections, timestamp, likes, source
+                FROM community_posts
+                ORDER BY timestamp DESC
+                LIMIT ? OFFSET ?
+            """, (per_page, offset))
         rows = cur.fetchall()
 
         items = []
@@ -335,6 +358,11 @@ def get_posts(page: int = 1, per_page: int = 12) -> dict:
             'per_page': per_page,
             'total_pages': max(1, -(-total // per_page))
         }
+
+
+def get_researcher_posts(page: int = 1, per_page: int = 12) -> dict:
+    """Get all researcher-collection posts."""
+    return get_posts(page=page, per_page=per_page, source='researcher')
 
 
 def get_post(post_id: str):
@@ -538,6 +566,18 @@ def user_survey_completed(username: str) -> bool:
         cur.execute("SELECT survey_completed FROM users WHERE username = ?", (username,))
         row = cur.fetchone()
         return row['survey_completed'] == 1 if row else False
+
+
+# Admin operations
+def get_all_users() -> list:
+    with get_db_cursor() as cur:
+        cur.execute("SELECT username, created_at, admin, survey_completed, researcher FROM users ORDER BY created_at DESC")
+        return [dict(row) for row in cur.fetchall()]
+
+
+def set_user_researcher(username: str, researcher: bool):
+    with get_db_cursor() as cur:
+        cur.execute("UPDATE users SET researcher = ? WHERE username = ?", (1 if researcher else 0, username))
 
 
 # Close connection (for cleanup)

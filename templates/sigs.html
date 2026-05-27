@@ -337,6 +337,72 @@ html, body { height:100%; overflow-x:hidden; font-family:-apple-system,BlinkMacS
 .my-designs-pagination button.active { background:var(--accent); border-color:var(--accent); color:#fff; }
 .my-designs-pagination button:disabled { opacity:.3; cursor:not-allowed; }
 
+/* ── Researcher Gallery ─────────────── */
+#page-researcher { flex-direction:column; padding-top:var(--topbar-h); min-height:100vh; }
+.researcher-card {
+  background:var(--card-bg); border-radius:var(--radius); overflow:hidden;
+  border:1px solid rgba(255,255,255,.06); transition:all .2s;
+}
+.researcher-card:hover { border-color:var(--accent2); box-shadow:0 8px 24px rgba(0,0,0,.4); }
+.researcher-card .rc-images { display:grid; grid-template-columns:1fr 1fr; gap:2px; }
+.researcher-card .rc-images img { width:100%; height:160px; object-fit:cover; }
+.researcher-card .rc-img-wrap { position:relative; }
+.researcher-card .rc-label {
+  position:absolute; top:4px; left:4px; background:rgba(0,0,0,.65); color:#fff;
+  font-size:10px; padding:2px 8px; border-radius:6px; pointer-events:none;
+}
+.researcher-card .rc-body { padding:14px; }
+.researcher-card .rc-prompt {
+  font-size:13px; color:var(--text); line-height:1.5;
+  margin-bottom:8px; display:-webkit-box; -webkit-line-clamp:3;
+  -webkit-box-orient:vertical; overflow:hidden;
+}
+.researcher-card .rc-meta { display:flex; align-items:center; justify-content:space-between; font-size:12px; }
+.researcher-card .rc-author { color:var(--text2); }
+.researcher-card .rc-entry-type {
+  font-size:11px; padding:2px 8px; border-radius:10px;
+  background:rgba(124,58,237,.15); color:var(--accent);
+}
+
+/* Researcher design panel (reuses #agent-sidebar) */
+.researcher-entry-panel { display:flex; flex-direction:column; gap:12px; padding:20px; }
+.researcher-entry-panel h4 { font-size:16px; color:var(--accent2); text-align:center; margin-bottom:8px; }
+.researcher-entry-btn {
+  width:100%; padding:16px 20px; border-radius:12px; border:1px solid rgba(255,255,255,.12);
+  background:rgba(255,255,255,.04); color:var(--text); cursor:pointer;
+  font-size:15px; font-family:inherit; text-align:center; transition:all .2s;
+}
+.researcher-entry-btn:hover { border-color:var(--accent); background:rgba(124,58,237,.12); }
+.researcher-entry-btn .sub { font-size:12px; color:var(--text2); margin-top:4px; }
+
+.researcher-direct-panel { display:flex; flex-direction:column; gap:12px; padding:20px; }
+.researcher-direct-panel textarea {
+  width:100%; background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.15);
+  border-radius:10px; padding:12px; color:var(--text); font-size:14px;
+  font-family:inherit; resize:vertical; min-height:100px; outline:none;
+}
+
+/* ── Admin Page ─────────────── */
+#page-admin { flex-direction:column; padding-top:var(--topbar-h); min-height:100vh; }
+.admin-user-row {
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  padding:12px 16px; border-bottom:1px solid rgba(255,255,255,.06);
+  font-size:14px; color:var(--text);
+}
+.admin-user-row .user-info { flex:1; }
+.admin-user-row .user-meta { font-size:11px; color:var(--text2); }
+.admin-toggle-btn {
+  padding:6px 16px; border-radius:8px; border:1px solid rgba(255,255,255,.15);
+  background:rgba(255,255,255,.04); color:var(--text); cursor:pointer;
+  font-size:12px; font-family:inherit; transition:all .2s; min-width:90px;
+}
+.admin-toggle-btn.active { background:rgba(245,158,11,.2); border-color:#f59e0b; color:#f59e0b; }
+
+@media (max-width:768px) {
+  .researcher-card .rc-images img { height:120px; }
+  #researcher-grid { grid-template-columns:1fr; padding:12px; }
+}
+
 /* Community pano overlay */
 #community-pano-overlay {
   position:fixed; inset:0; z-index:70; background:#000;
@@ -481,6 +547,12 @@ html, body { height:100%; overflow-x:hidden; font-family:-apple-system,BlinkMacS
     <button class="btn btn-outline" onclick="startTutorial()">引导教程</button>
     <button class="btn btn-outline" onclick="toggleSettings()">设置 Settings</button>
   </div>
+  <div id="researcher-entry-wrap" style="margin-top:12px;display:none;">
+    <button class="btn btn-outline" onclick="state.researcherMode=true;navigate('map');" style="border-color:rgba(245,158,11,.5);color:#f59e0b;">🔬 研究员入口</button>
+  </div>
+  <div id="admin-entry-wrap" style="margin-top:8px;display:none;">
+    <button class="btn btn-outline btn-sm" onclick="navigate('admin')" style="font-size:12px;opacity:.7;">⚙ 用户管理</button>
+  </div>
   <div id="my-designs-section" style="margin-top:32px;max-width:700px;width:90%;display:none;">
     <h3 style="font-size:16px;margin-bottom:12px;color:var(--text2);">我的设计</h3>
     <div id="my-designs-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;"></div>
@@ -524,6 +596,27 @@ html, body { height:100%; overflow-x:hidden; font-family:-apple-system,BlinkMacS
   <div id="community-pagination"></div>
 </div>
 
+<!-- ════ RESEARCHER GALLERY PAGE ════ -->
+<div id="page-researcher" class="page">
+  <div id="researcher-topbar" style="padding:12px 20px;display:flex;align-items:center;gap:12px;border-bottom:1px solid rgba(255,255,255,.08);background:rgba(10,10,15,.95);flex-shrink:0;">
+    <h2 style="font-size:20px;font-weight:700;">🔬 研究员作品廊</h2>
+    <span class="spacer" style="flex:1;"></span>
+    <button class="btn btn-outline btn-sm" onclick="navigate('map')">← 返回地图</button>
+  </div>
+  <div id="researcher-grid" style="flex:1;overflow-y:auto;padding:20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:20px;align-content:start;max-width:1400px;width:100%;margin:0 auto;"></div>
+  <div id="researcher-pagination"></div>
+</div>
+
+<!-- ════ ADMIN PAGE ════ -->
+<div id="page-admin" class="page">
+  <div id="admin-topbar" style="padding:12px 20px;display:flex;align-items:center;gap:12px;border-bottom:1px solid rgba(255,255,255,.08);background:rgba(10,10,15,.95);flex-shrink:0;">
+    <h2 style="font-size:20px;font-weight:700;">⚙ 用户管理</h2>
+    <span class="spacer" style="flex:1;"></span>
+    <button class="btn btn-outline btn-sm" onclick="navigate('welcome')">← 返回首页</button>
+  </div>
+  <div id="admin-user-list" style="flex:1;overflow-y:auto;padding:20px;max-width:900px;width:100%;margin:0 auto;"></div>
+</div>
+
 <!-- Community Panorama Overlay -->
 <div id="community-pano-overlay">
   <div id="comm-pano-topbar">
@@ -546,6 +639,7 @@ html, body { height:100%; overflow-x:hidden; font-family:-apple-system,BlinkMacS
   <span class="count" id="point-count"></span>
   <button class="topbar-btn" onclick="navigate('welcome')">🏠 首页</button>
   <button class="topbar-btn" id="community-nav-btn" onclick="navigate('community')">社区</button>
+  <button class="topbar-btn" id="researcher-nav-btn" onclick="navigate('researcher')" style="display:none;">🔬 研究员</button>
 </div>
 <div id="mode-toggle">
   <button class="mode-btn active" id="mode-explore" onclick="setMode('explore')">漫游模式</button>
@@ -686,6 +780,8 @@ const state = {
   projectsPage: 1, projectsTotal: 0,
   commPanoState: { lat:0, lon:0, fov:75, autoRotate:true, isDragging:false, prevMouse:{x:0,y:0} },
   agentSessionId: "", agentPhase: "guiding", agentRound: 0, useLLM: true,
+  isResearcher: false, researcherMode: false, researcherSubMode: null,
+  researcherPage: 1, researcherTotal: 0,
 };
 window.state = state;
 
@@ -700,6 +796,18 @@ function navigate(route) {
   if (route !== "auth" && !state.loggedIn) {
     state.route = "auth";
     window.location.hash = "auth";
+    renderPage();
+    return;
+  }
+  if (route === "researcher" && !state.isResearcher) {
+    state.route = "welcome";
+    window.location.hash = "welcome";
+    renderPage();
+    return;
+  }
+  if (route === "admin" && !state.isAdmin) {
+    state.route = "welcome";
+    window.location.hash = "welcome";
     renderPage();
     return;
   }
@@ -723,6 +831,7 @@ async function checkAuth() {
       state.loggedIn = true;
       state.username = data.username;
       state.isAdmin = data.admin || false;
+      state.isResearcher = data.researcher || false;
       state.route = "welcome";
     }
   } catch(e) { console.warn("Auth check failed"); }
@@ -846,10 +955,24 @@ function renderPage() {
     topbar.style.display = "flex";
     modeToggle.style.display = "none";
     renderCommunity();
+  } else if (state.route === "researcher") {
+    topbar.style.display = "flex";
+    modeToggle.style.display = "none";
+    renderResearcherGallery();
+  } else if (state.route === "admin") {
+    topbar.style.display = "flex";
+    modeToggle.style.display = "none";
+    renderAdminPage();
   } else {
     topbar.style.display = "none";
     modeToggle.style.display = "none";
   }
+
+  // Show/hide researcher and admin entry buttons on welcome page
+  try { document.getElementById("researcher-entry-wrap").style.display = (state.route === "welcome" && state.isResearcher) ? "block" : "none"; } catch(e) {}
+  try { document.getElementById("admin-entry-wrap").style.display = (state.route === "welcome" && state.isAdmin) ? "block" : "none"; } catch(e) {}
+  // Topbar researcher button
+  try { document.getElementById("researcher-nav-btn").style.display = state.isResearcher ? "inline-block" : "none"; } catch(e) {}
 }
 
 // ═══════════════════════════════════════
@@ -1561,6 +1684,303 @@ function skipSurvey() {
   showGenCompletion();
 }
 
+
+// ═══════════════════════════════════════
+//  Researcher Mode Functions
+// ═══════════════════════════════════════
+
+function renderResearcherGallery(page) {
+  if (page) state.researcherPage = page;
+  var grid = document.getElementById("researcher-grid");
+  try {
+    var url = "/api/researcher/posts?page=" + state.researcherPage + "&per_page=12";
+    var resp = await fetch(url);
+    var data = await resp.json();
+    state.researcherPosts = data.items || [];
+    state.researcherTotal = data.total || 0;
+  } catch(e) { state.researcherPosts = []; state.researcherTotal = 0; }
+
+  if (state.researcherPosts.length === 0) {
+    grid.innerHTML = '<div class="community-empty"><div class="empty-icon">🔬</div><p>还没有研究员作品，快去创作吧！</p><br><button class="btn btn-outline btn-sm" onclick="navigate(\'map\')">← 返回地图创作</button></div>';
+  } else {
+    grid.innerHTML = state.researcherPosts.map(function(p) {
+      var beforeSrc = p.original_pano || "";
+      var afterSrc = p.image_url || "";
+      var beforeThumb = (beforeSrc.startsWith("http")) ? beforeSrc : ("/thumb" + beforeSrc);
+      var afterThumb = (afterSrc.startsWith("http")) ? afterSrc : ("/thumb" + afterSrc);
+      var entryLabel = (p.source === "researcher_agent") ? "Agent引导" : "语音文本";
+      return '<div class="researcher-card">' +
+        '<div class="rc-images">' +
+          '<div class="rc-img-wrap"><span class="rc-label">原场景</span><img src="' + beforeThumb + '" loading="lazy" onerror="this.src=\'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22200%22 height=%22160%22><rect fill=%22%23333%22 width=%22200%22 height=%22160%22/><text fill=%22%23666%22 x=%22100%22 y=%2280%22 text-anchor=%22middle%22 font-size=%2212%22>No Image</text></svg>\'"></div>' +
+          '<div class="rc-img-wrap"><span class="rc-label">生成结果</span><img src="' + afterThumb + '" loading="lazy" onerror="this.src=\'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22200%22 height=%22160%22><rect fill=%22%23333%22 width=%22200%22 height=%22160%22/><text fill=%22%23666%22 x=%22100%22 y=%2280%22 text-anchor=%22middle%22 font-size=%2212%22>No Image</text></svg>\'"></div>' +
+        '</div>' +
+        '<div class="rc-body">' +
+          '<div class="rc-prompt">' + (p.prompt || "").replace(/</g,"&lt;") + '</div>' +
+          '<div class="rc-meta"><span class="rc-author">' + (p.author || "anonymous") + '</span><span class="rc-entry-type">' + entryLabel + '</span></div>' +
+        '</div>' +
+      '</div>';
+    }).join("");
+  }
+
+  var totalPages = Math.max(1, Math.ceil(state.researcherTotal / 12));
+  var pgHTML = '<div class="pagination">';
+  pgHTML += '<button ' + (state.researcherPage <= 1 ? 'disabled' : '') + ' onclick="renderResearcherGallery(' + (state.researcherPage-1) + ')">‹</button>';
+  for (var i = 1; i <= totalPages; i++) {
+    if (totalPages > 7 && i > 2 && i < totalPages - 1 && Math.abs(i - state.researcherPage) > 1) {
+      if (i === 3 || i === totalPages - 2) pgHTML += '<span style="color:var(--text2);padding:0 4px;">…</span>';
+      continue;
+    }
+    pgHTML += '<button class="' + (i === state.researcherPage ? 'active' : '') + '" onclick="renderResearcherGallery(' + i + ')">' + i + '</button>';
+  }
+  pgHTML += '<button ' + (state.researcherPage >= totalPages ? 'disabled' : '') + ' onclick="renderResearcherGallery(' + (state.researcherPage+1) + ')">›</button>';
+  pgHTML += '<span class="page-info">共 ' + state.researcherTotal + ' 个</span>';
+  pgHTML += '</div>';
+  try { document.getElementById("researcher-pagination").innerHTML = pgHTML; } catch(e) {}
+}
+
+function showResearcherEntryPanel() {
+  state.researcherSubMode = null;
+  var chat = document.getElementById("agent-chat");
+  var bottom = document.getElementById("agent-bottom");
+  var header = document.querySelector("#agent-header h3");
+  if (header) header.textContent = "🔬 研究员设计面板";
+
+  chat.innerHTML = "";
+  var div = document.createElement("div");
+  div.className = "researcher-entry-panel";
+  div.innerHTML =
+    '<h4>选择设计入口</h4>' +
+    '<button class="researcher-entry-btn" onclick="startResearcherDirect()">' +
+      '🎤 语音文本入口' +
+      '<div class="sub">直接通过文本或语音输入设计提示词，一键生成</div>' +
+    '</button>' +
+    '<button class="researcher-entry-btn" onclick="startResearcherAgent()">' +
+      '🤖 Agent引导入口' +
+      '<div class="sub">AI助手小清引导你完成3轮设计对话</div>' +
+    '</button>';
+  chat.appendChild(div);
+  bottom.style.display = "none";
+  try { document.getElementById("gen-result-actions").style.display = "none"; } catch(e) {}
+}
+
+function startResearcherDirect() {
+  state.researcherSubMode = "direct";
+  var chat = document.getElementById("agent-chat");
+  var bottom = document.getElementById("agent-bottom");
+  var isEn = state.language === "en";
+
+  chat.innerHTML = "";
+  var div = document.createElement("div");
+  div.className = "researcher-direct-panel";
+  div.innerHTML =
+    '<p style="font-size:13px;color:var(--text2);">' + (isEn ? 'Describe the scene effect you want:' : '直接输入设计提示词，描述你想要的场景效果：') + '</p>' +
+    '<textarea id="researcher-direct-input" placeholder="' + (isEn ? 'e.g. Transform this plaza into an eco-garden with water features...' : '例如：将这个广场改造成充满绿植的生态花园，加入水景和休闲座椅...') + '"></textarea>' +
+    '<div style="display:flex;gap:8px;align-items:center;">' +
+      '<button id="researcher-voice-btn" title="' + (isEn ? 'Voice input' : '语音输入') + '" onclick="toggleResearcherVoice()" style="flex-shrink:0;width:42px;height:42px;border-radius:50%;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:#fff;font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .2s;">🎤</button>' +
+      '<button class="btn btn-primary" onclick="submitResearcherDirect()" style="flex:1;">' + (isEn ? 'Generate Design' : '生成设计') + '</button>' +
+    '</div>';
+  chat.appendChild(div);
+  bottom.style.display = "none";
+  initResearcherVoice();
+}
+
+function startResearcherAgent() {
+  state.researcherSubMode = "agent";
+  var header = document.querySelector("#agent-header h3");
+  if (header) header.textContent = "🤖 AI 设计助手";
+  startAgent();
+}
+
+async function submitResearcherDirect() {
+  var input = document.getElementById("researcher-direct-input");
+  var prompt = (input ? input.value.trim() : "");
+  if (!prompt) { alert(state.language==="en" ? "Please enter a design prompt" : "请输入设计提示词"); return; }
+
+  state.compiledPrompt = prompt;
+  state.systemPrompt = prompt;
+  state.designSummary = "";
+  state.genResult = null;
+  resetGenOverlay();
+
+  showGenOverlay();
+  document.getElementById("gen-prompt-disp").textContent = prompt.substring(0, 200) + "...";
+  document.getElementById("gen-result-actions").style.display = "none";
+  document.getElementById("gen-timer").textContent = state.language==="en" ? "Submitting..." : "提交中...";
+  document.getElementById("gen-cancel-btn").style.display = "none";
+
+  var formData = new FormData();
+  formData.append("prompt", prompt);
+  formData.append("size", "auto");
+  if (state.currentPoint) {
+    formData.append("point_id", state.currentPoint.id || "");
+    formData.append("point_lat", String(state.currentPoint.lat || ""));
+    formData.append("point_lon", String(state.currentPoint.lon || ""));
+    formData.append("panorama_url", state.currentPoint.image_url || "");
+    try { formData.append("panorama_file_url", state.currentPoint.image_url); } catch(e) {}
+  }
+  formData.append("design_summary", "");
+
+  try {
+    var resp = await fetch("/api/projects", { method: "POST", body: formData });
+    var project = await resp.json();
+    if (project.error) { resetGenOverlay(); alert(project.error); return; }
+    state.activeProjects[project.id] = project;
+    state.genProjectId = project.id;
+    state._researcherDirectProjectId = project.id;
+    startProjectPollingWithResearcherShare(project.id);
+    try { document.querySelector("#gen-overlay .gen-ring").style.display = "none"; } catch(e) {}
+    showResearcherGenCompletion();
+  } catch(e) {
+    resetGenOverlay();
+    alert((state.language==="en" ? "Generation request failed: " : "生成请求失败: ") + e.message);
+  }
+}
+
+function showResearcherGenCompletion() {
+  var isEn = state.language === "en";
+  document.getElementById("gen-timer").textContent = isEn ? "Processing in background" : "已在后台开始";
+  document.getElementById("gen-prompt-disp").innerHTML =
+    '<div style="text-align:center;line-height:1.8;">' +
+      '<p style="font-size:15px;margin-bottom:8px;">' + (isEn ? '🎨 Generating scene, estimated <b>3-5 min</b>' : '🎨 场景生成中，预计 <b>3-5 分钟</b>') + '</p>' +
+      '<p style="font-size:13px;color:rgba(255,255,255,.6);">' + (isEn ? 'Will be displayed in the <b>Researcher Gallery</b> when done' : '完成后将自动展示在<b>研究员作品廊</b>') + '</p>' +
+    '</div>';
+  document.getElementById("gen-cancel-btn").style.display = "";
+  document.getElementById("gen-cancel-btn").textContent = isEn ? "Close" : "关闭";
+  document.getElementById("gen-cancel-btn").onclick = function() { resetGenOverlay(); };
+}
+
+async function shareToResearcherCollection(entryType) {
+  if (!state.genResult) return;
+  var postData = {
+    prompt: state.genResult.prompt,
+    image_url: state.genResult.image_url,
+    original_pano: state.currentPoint ? state.currentPoint.image_url : "",
+    point_id: state.currentPoint ? state.currentPoint.id : "",
+    selections: state.designSelections || {},
+    source: entryType || "researcher"
+  };
+  try {
+    var resp = await fetch("/api/community/posts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(postData)
+    });
+    if (!resp.ok) { console.warn("Researcher auto-share failed:", await resp.text()); return; }
+    if (state.route === "researcher") renderResearcherGallery();
+  } catch(e) { console.warn("Researcher auto-share error:", e); }
+}
+
+function startProjectPollingWithResearcherShare(projectId) {
+  if (state.activeProjects[projectId] && state.activeProjects[projectId]._timer) {
+    clearInterval(state.activeProjects[projectId]._timer);
+  }
+  var entryType = state.researcherSubMode === "agent" ? "researcher_agent" : "researcher";
+  var attempts = 0;
+  var timer = setInterval(async function() {
+    attempts++;
+    try {
+      var resp = await fetch("/api/projects/" + projectId + "/status");
+      var proj = await resp.json();
+      if (!state.activeProjects[projectId]) state.activeProjects[projectId] = {};
+      Object.assign(state.activeProjects[projectId], proj);
+      if (proj.status === "done" && proj.result_url) {
+        clearInterval(timer);
+        state.activeProjects[projectId]._timer = null;
+        state.genResult = { image_url: proj.result_url, prompt: proj.prompt };
+        if (state.genProjectId === projectId) {
+          showResearcherGenCompletion();
+        }
+        await shareToResearcherCollection(entryType);
+        if (state.currentPoint && proj.result_url && state.genProjectId === projectId) {
+          try { window.loadPanorama && window.loadPanorama(proj.result_url); } catch(e) {}
+        }
+      } else if (proj.status === "failed") {
+        clearInterval(timer);
+        state.activeProjects[projectId]._timer = null;
+      }
+      if (attempts >= 200) { clearInterval(timer); state.activeProjects[projectId]._timer = null; }
+    } catch(e) { console.warn("Researcher project poll error:", e); }
+  }, 8000);
+  if (!state.activeProjects[projectId]) state.activeProjects[projectId] = {};
+  state.activeProjects[projectId]._timer = timer;
+}
+
+function initResearcherVoice() {
+  var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) return;
+}
+
+function toggleResearcherVoice() {
+  var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRecognition) { alert(state.language==="en" ? "Browser does not support voice input" : "浏览器不支持语音输入"); return; }
+  var recognition = new SpeechRecognition();
+  recognition.continuous = false;
+  recognition.interimResults = true;
+  recognition.maxAlternatives = 1;
+  recognition.lang = state.language === "en" ? "en-US" : "zh-CN";
+
+  var btn = document.getElementById("researcher-voice-btn");
+  recognition.onstart = function() {
+    if (btn) { btn.style.background = "rgba(239,68,68,.25)"; btn.style.borderColor = "#ef4444"; btn.textContent = "⏹"; }
+  };
+  recognition.onresult = function(event) {
+    var input = document.getElementById("researcher-direct-input");
+    var transcript = "";
+    for (var i = 0; i < event.results.length; i++) { transcript += event.results[i][0].transcript; }
+    if (input) input.value = transcript;
+  };
+  recognition.onend = function() {
+    if (btn) { btn.style.background = ""; btn.style.borderColor = ""; btn.textContent = "🎤"; }
+  };
+  recognition.onerror = function(event) {
+    if (btn) { btn.style.background = ""; btn.style.borderColor = ""; btn.textContent = "🎤"; }
+  };
+  recognition.start();
+}
+
+// ═══════════════════════════════════════
+//  Admin Page Functions
+// ═══════════════════════════════════════
+
+async function renderAdminPage() {
+  var list = document.getElementById("admin-user-list");
+  try {
+    var resp = await fetch("/api/admin/users");
+    if (!resp.ok) { list.innerHTML = '<p style="color:var(--text2);text-align:center;padding:40px;">需要管理员权限</p>'; return; }
+    var users = await resp.json();
+    list.innerHTML = '<div style="background:var(--card-bg);border-radius:var(--radius);overflow:hidden;border:1px solid rgba(255,255,255,.06);">' +
+      users.map(function(u) {
+        return '<div class="admin-user-row">' +
+          '<div class="user-info">' +
+            '<strong>' + u.username + '</strong>' +
+            '<div class="user-meta">' +
+              'Registered: ' + new Date(u.created_at * 1000).toLocaleDateString() +
+              (u.admin ? ' · Admin' : '') +
+              (u.survey_completed ? ' · Survey done' : '') +
+            '</div>' +
+          '</div>' +
+          '<button class="admin-toggle-btn' + (u.researcher ? ' active' : '') + '" onclick="toggleResearcherFlag(\'' + u.username + '\', ' + (u.researcher ? 'false' : 'true') + ', this)">' +
+            (u.researcher ? '🔬 Researcher' : 'User') +
+          '</button>' +
+        '</div>';
+      }).join("") +
+    '</div>';
+  } catch(e) { list.innerHTML = '<p style="color:var(--text2);text-align:center;padding:40px;">Failed to load: ' + e.message + '</p>'; }
+}
+
+async function toggleResearcherFlag(username, val, btn) {
+  try {
+    var resp = await fetch("/api/admin/users/" + encodeURIComponent(username) + "/researcher", {
+      method: "PUT", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({researcher: val})
+    });
+    if (!resp.ok) { alert("Update failed"); return; }
+    btn.textContent = val ? "🔬 Researcher" : "User";
+    btn.className = "admin-toggle-btn" + (val ? " active" : "");
+    btn.onclick = function() { toggleResearcherFlag(username, !val, btn); };
+  } catch(e) { alert("Request failed: " + e.message); }
+}
+
 window.setStarRating = setStarRating;
 window.submitSurvey = submitSurvey;
 window.skipSurvey = skipSurvey;
@@ -1624,13 +2044,21 @@ async function shareToCommunity() {
   const originalUrl = state.genResult.image_url;
   const prompt = state.genResult.prompt;
 
-  // 1. Immediately create community post with original image
+  // Determine source based on mode
+  var postSource = "game";
+  var navTarget = "community";
+  if (state.researcherMode) {
+    postSource = state.researcherSubMode === "agent" ? "researcher_agent" : "researcher";
+    navTarget = "researcher";
+  }
+
   const postData = {
     prompt: prompt,
     image_url: originalUrl,
     original_pano: state.currentPoint?.image_url||"",
     point_id: state.currentPoint?.id||"",
     selections: state.designSelections,
+    source: postSource,
   };
   let postId = null;
   try {
@@ -1645,8 +2073,8 @@ async function shareToCommunity() {
     if (!postId) { alert("分享失败：服务器未返回帖子 ID"); return; }
   } catch(e) { alert("分享失败: "+e.message); return; }
 
-  // 2. Navigate to community immediately
-  navigate("community");
+  // Navigate to appropriate page
+  navigate(navTarget);
 
   // 4K upscaling disabled to reduce image size and transmission cost
 }
@@ -2011,7 +2439,15 @@ function openPano(url,id,lat,lon){
   document.getElementById("mode-toggle").style.display = "flex";
 
   const isDesign = window.state.mode === "design";
-  if (!isDesign) {
+  const isResearcher = window.state.researcherMode === true;
+
+  if (isResearcher) {
+    // Researcher flow: hide mode toggle, show pano controls + researcher panel
+    document.getElementById("mode-toggle").style.display = "none";
+    document.getElementById("pano-controls").classList.add("show");
+    document.getElementById("minimap").classList.add("show");
+    syncMinimap(lat||22.595,lon||113.965);
+  } else if (!isDesign) {
     document.getElementById("pano-controls").classList.add("show");
     document.getElementById("minimap").classList.add("show");
     syncMinimap(lat||22.595,lon||113.965);
@@ -2024,14 +2460,17 @@ function openPano(url,id,lat,lon){
   document.getElementById("btn-auto").classList.add("active");
   updatePanoCam();loadPanorama(url);resizePano();
 
-  // Show agent sidebar if in design mode
-  if (isDesign) {
+  // Show agent sidebar for design mode OR researcher mode
+  if (isResearcher) {
+    document.getElementById("agent-sidebar").classList.add("open");
+    showResearcherEntryPanel();
+  } else if (isDesign) {
     document.getElementById("agent-sidebar").classList.add("open");
     startAgent();
   }
 
   // Build nav sprites (only in explore mode)
-  if (!isDesign && window.allPoints && window.allPoints.length>0) {
+  if (!isDesign && !isResearcher && window.allPoints && window.allPoints.length>0) {
     const nearby = window.allPoints
       .filter(p=>p.id!==(window.state.currentPoint?window.state.currentPoint.id:""))
       .map(p=>({...p,dist:haversine(lat||22.595,lon||113.965,p.lat,p.lon),brg:bearing(lat||22.595,lon||113.965,p.lat,p.lon)}))
@@ -2058,6 +2497,8 @@ function closePano(){
   clearNavSprites();hoveredSprite=null;
   window.state.currentPoint=null;
   window.state.mode = "explore";
+  window.state.researcherMode = false;
+  window.state.researcherSubMode = null;
   panoState.autoRotate=true;
   document.getElementById("btn-auto").classList.add("active");
   cancelGeneration();

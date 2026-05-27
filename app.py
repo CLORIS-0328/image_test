@@ -36,6 +36,7 @@ from database import (
     get_post, like_post, unlike_post, user_liked_post,
     get_user_posts, get_posts_by_panorama, get_user_liked_posts,
     get_user_projects, update_project_status, delete_project,
+    get_researcher_posts, get_all_users, set_user_researcher,
 )
 from rate_limit import check_rate_limit
 from async_tasks import submit_llm_task, get_task_result, cleanup_old_tasks
@@ -1340,7 +1341,7 @@ def auth_me():
         # get_user imported at top level
         u = get_user(session["username"])
         if u:
-            return jsonify({"username": session["username"], "logged_in": True, "admin": u.get("admin", False), "survey_completed": u.get("survey_completed", False)})
+            return jsonify({"username": session["username"], "logged_in": True, "admin": bool(u.get("admin", False)), "survey_completed": bool(u.get("survey_completed", False)), "researcher": bool(u.get("researcher", False))})
     return jsonify({"logged_in": False})
 
 
@@ -1400,6 +1401,7 @@ def community_create_post():
         "point_id": data.get("point_id", ""),
         "selections": data.get("selections", {}),
         "timestamp": time.time(),
+        "source": data.get("source", "game"),
     }
     post = create_post(post)
     return jsonify(post)
@@ -1482,6 +1484,42 @@ def community_posts_by_panorama():
         "posts": matched,
         "count": len(matched)
     })
+
+
+# ═══════════════════════════════════════════
+@app.route("/api/researcher/posts", methods=["GET"])
+def researcher_posts():
+    page = request.args.get("page", 1, type=int)
+    per_page = request.args.get("per_page", 12, type=int)
+    result = get_researcher_posts(page=page, per_page=per_page)
+    username = session.get("username")
+    if username:
+        liked_set = get_user_liked_posts(username)
+        for post in result.get("items", []):
+            post["liked_by_me"] = post["id"] in liked_set
+    return jsonify(result)
+
+
+@app.route("/api/admin/users", methods=["GET"])
+@_require_auth
+def admin_list_users():
+    users_db = get_user(session["username"])
+    if not users_db or not users_db.get("admin"):
+        return jsonify({"error": "需要管理员权限"}), 403
+    users = get_all_users()
+    return jsonify(users)
+
+
+@app.route("/api/admin/users/<username>/researcher", methods=["PUT"])
+@_require_auth
+def admin_set_researcher(username):
+    users_db = get_user(session["username"])
+    if not users_db or not users_db.get("admin"):
+        return jsonify({"error": "需要管理员权限"}), 403
+    data = request.get_json() or {}
+    val = bool(data.get("researcher", False))
+    set_user_researcher(username, val)
+    return jsonify({"username": username, "researcher": val, "message": "已更新"})
 
 
 # ═══════════════════════════════════════════
