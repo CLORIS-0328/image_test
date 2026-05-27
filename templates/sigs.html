@@ -601,7 +601,7 @@ html, body { height:100%; overflow-x:hidden; font-family:-apple-system,BlinkMacS
   <div id="researcher-topbar" style="padding:12px 20px;display:flex;align-items:center;gap:12px;border-bottom:1px solid rgba(255,255,255,.08);background:rgba(10,10,15,.95);flex-shrink:0;">
     <h2 style="font-size:20px;font-weight:700;">🔬 研究员作品廊</h2>
     <span class="spacer" style="flex:1;"></span>
-    <button class="btn btn-outline btn-sm" onclick="navigate('map')">← 返回地图</button>
+    <button class="btn btn-outline btn-sm" onclick="state.researcherMode=true;navigate('map')">← 返回地图</button>
   </div>
   <div id="researcher-grid" style="flex:1;overflow-y:auto;padding:20px;display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:20px;align-content:start;max-width:1400px;width:100%;margin:0 auto;"></div>
   <div id="researcher-pagination"></div>
@@ -1689,7 +1689,7 @@ function skipSurvey() {
 //  Researcher Mode Functions
 // ═══════════════════════════════════════
 
-function renderResearcherGallery(page) {
+async function renderResearcherGallery(page) {
   if (page) state.researcherPage = page;
   var grid = document.getElementById("researcher-grid");
   try {
@@ -1701,7 +1701,7 @@ function renderResearcherGallery(page) {
   } catch(e) { state.researcherPosts = []; state.researcherTotal = 0; }
 
   if (state.researcherPosts.length === 0) {
-    grid.innerHTML = '<div class="community-empty"><div class="empty-icon">🔬</div><p>还没有研究员作品，快去创作吧！</p><br><button class="btn btn-outline btn-sm" onclick="navigate(\'map\')">← 返回地图创作</button></div>';
+    grid.innerHTML = '<div class="community-empty"><div class="empty-icon">🔬</div><p>还没有研究员作品，快去创作吧！</p><br><button class="btn btn-outline btn-sm" onclick="state.researcherMode=true;navigate(\'map\')">← 返回地图创作</button></div>';
   } else {
     grid.innerHTML = state.researcherPosts.map(function(p) {
       var beforeSrc = p.original_pano || "";
@@ -1897,6 +1897,12 @@ function startProjectPollingWithResearcherShare(projectId) {
       } else if (proj.status === "failed") {
         clearInterval(timer);
         state.activeProjects[projectId]._timer = null;
+        if (state.genProjectId === projectId) {
+          resetGenOverlay();
+          state.genProjectId = null;
+          alert((state.language === "en" ? "Generation failed: " : "作品生成失败：") + (proj.error || (state.language === "en" ? "Please try again later" : "速创 API 返回失败，请稍后重试")));
+        }
+        if (state.route === "researcher") renderResearcherGallery();
       }
       if (attempts >= 200) { clearInterval(timer); state.activeProjects[projectId]._timer = null; }
     } catch(e) { console.warn("Researcher project poll error:", e); }
@@ -1905,37 +1911,92 @@ function startProjectPollingWithResearcherShare(projectId) {
   state.activeProjects[projectId]._timer = timer;
 }
 
+var _researcherVoice = null;
+
 function initResearcherVoice() {
+  if (_researcherVoice) return;
   var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRecognition) return;
-}
 
-function toggleResearcherVoice() {
-  var SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRecognition) { alert(state.language==="en" ? "Browser does not support voice input" : "浏览器不支持语音输入"); return; }
   var recognition = new SpeechRecognition();
   recognition.continuous = false;
   recognition.interimResults = true;
   recognition.maxAlternatives = 1;
-  recognition.lang = state.language === "en" ? "en-US" : "zh-CN";
+  var isRecording = false;
+  var finalTranscript = "";
 
-  var btn = document.getElementById("researcher-voice-btn");
+  function getBtn() { return document.getElementById("researcher-voice-btn"); }
+
   recognition.onstart = function() {
-    if (btn) { btn.style.background = "rgba(239,68,68,.25)"; btn.style.borderColor = "#ef4444"; btn.textContent = "⏹"; }
+    isRecording = true;
+    finalTranscript = "";
+    var btn = getBtn();
+    if (btn) {
+      btn.style.background = "rgba(239,68,68,.25)";
+      btn.style.borderColor = "#ef4444";
+      btn.textContent = "⏹";
+    }
   };
+
   recognition.onresult = function(event) {
+    var interim = "";
+    for (var i = event.resultIndex; i < event.results.length; i++) {
+      var t = event.results[i][0].transcript;
+      if (event.results[i].isFinal) finalTranscript += t;
+      else interim += t;
+    }
     var input = document.getElementById("researcher-direct-input");
-    var transcript = "";
-    for (var i = 0; i < event.results.length; i++) { transcript += event.results[i][0].transcript; }
-    if (input) input.value = transcript;
+    if (input) input.value = finalTranscript + interim;
   };
+
   recognition.onend = function() {
-    if (btn) { btn.style.background = ""; btn.style.borderColor = ""; btn.textContent = "🎤"; }
+    isRecording = false;
+    var btn = getBtn();
+    if (btn) {
+      btn.style.background = "";
+      btn.style.borderColor = "";
+      btn.textContent = "🎤";
+    }
+    var input = document.getElementById("researcher-direct-input");
+    if (input && finalTranscript) {
+      input.value = finalTranscript;
+      input.focus();
+    }
   };
+
   recognition.onerror = function(event) {
-    if (btn) { btn.style.background = ""; btn.style.borderColor = ""; btn.textContent = "🎤"; }
+    isRecording = false;
+    var btn = getBtn();
+    if (btn) {
+      btn.style.background = "";
+      btn.style.borderColor = "";
+      btn.textContent = "🎤";
+    }
+    if (event.error === "not-allowed") {
+      alert(state.language === "en" ? "Please allow microphone access in browser settings." : "请在浏览器设置中允许麦克风权限，然后重试。");
+    }
   };
-  recognition.start();
+
+  _researcherVoice = {
+    recognition: recognition,
+    isRecording: function() { return isRecording; },
+    toggle: function() {
+      if (isRecording) recognition.stop();
+      else {
+        recognition.lang = state.language === "en" ? "en-US" : "zh-CN";
+        recognition.start();
+      }
+    }
+  };
+}
+
+function toggleResearcherVoice() {
+  initResearcherVoice();
+  if (!_researcherVoice) {
+    alert(state.language === "en" ? "Browser does not support voice input" : "浏览器不支持语音输入");
+    return;
+  }
+  _researcherVoice.toggle();
 }
 
 // ═══════════════════════════════════════

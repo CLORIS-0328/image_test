@@ -319,7 +319,11 @@ def create_post(post_data: dict) -> dict:
     return post_data
 
 
-def get_posts(page: int = 1, per_page: int = 12, source: str = None) -> dict:
+RESEARCHER_SOURCES = ('researcher', 'researcher_agent')
+
+
+def get_posts(page: int = 1, per_page: int = 12, source: str = None,
+              community_only: bool = False) -> dict:
     offset = (page - 1) * per_page
     with get_db_cursor() as cur:
         if source:
@@ -333,6 +337,22 @@ def get_posts(page: int = 1, per_page: int = 12, source: str = None) -> dict:
                 ORDER BY timestamp DESC
                 LIMIT ? OFFSET ?
             """, (source, per_page, offset))
+        elif community_only:
+            placeholders = ','.join('?' * len(RESEARCHER_SOURCES))
+            where = f"source NOT IN ({placeholders}) OR source IS NULL"
+            cur.execute(
+                f"SELECT COUNT(*) as total FROM community_posts WHERE {where}",
+                RESEARCHER_SOURCES,
+            )
+            total = cur.fetchone()['total']
+            cur.execute(f"""
+                SELECT id, author, prompt, image_url, original_pano, point_id,
+                       selections, timestamp, likes, source
+                FROM community_posts
+                WHERE {where}
+                ORDER BY timestamp DESC
+                LIMIT ? OFFSET ?
+            """, (*RESEARCHER_SOURCES, per_page, offset))
         else:
             cur.execute("SELECT COUNT(*) as total FROM community_posts")
             total = cur.fetchone()['total']
@@ -361,8 +381,39 @@ def get_posts(page: int = 1, per_page: int = 12, source: str = None) -> dict:
 
 
 def get_researcher_posts(page: int = 1, per_page: int = 12) -> dict:
-    """Get all researcher-collection posts."""
-    return get_posts(page=page, per_page=per_page, source='researcher')
+    """Get researcher-collection posts (direct + agent entry)."""
+    offset = (page - 1) * per_page
+    placeholders = ','.join('?' * len(RESEARCHER_SOURCES))
+    where = f"source IN ({placeholders})"
+    with get_db_cursor() as cur:
+        cur.execute(
+            f"SELECT COUNT(*) as total FROM community_posts WHERE {where}",
+            RESEARCHER_SOURCES,
+        )
+        total = cur.fetchone()['total']
+        cur.execute(f"""
+            SELECT id, author, prompt, image_url, original_pano, point_id,
+                   selections, timestamp, likes, source
+            FROM community_posts
+            WHERE {where}
+            ORDER BY timestamp DESC
+            LIMIT ? OFFSET ?
+        """, (*RESEARCHER_SOURCES, per_page, offset))
+        rows = cur.fetchall()
+
+        items = []
+        for row in rows:
+            item = dict(row)
+            item['selections'] = json.loads(item['selections']) if item['selections'] else {}
+            items.append(item)
+
+        return {
+            'items': items,
+            'total': total,
+            'page': page,
+            'per_page': per_page,
+            'total_pages': max(1, -(-total // per_page))
+        }
 
 
 def get_post(post_id: str):

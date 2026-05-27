@@ -1380,7 +1380,7 @@ def submit_survey():
 def community_posts():
     page = request.args.get("page", 1, type=int)
     per_page = request.args.get("per_page", 12, type=int)
-    result = get_posts(page=page, per_page=per_page)
+    result = get_posts(page=page, per_page=per_page, community_only=True)
     username = session.get("username")
     if username:
         liked_set = get_user_liked_posts(username)
@@ -1393,6 +1393,13 @@ def community_posts():
 @_require_auth
 def community_create_post():
     data = request.get_json() or {}
+    source = data.get("source", "game")
+    if source in ("researcher", "researcher_agent"):
+        user = get_user(session["username"])
+        if not user or not user.get("researcher"):
+            return jsonify({"error": "需要研究员权限才能发布研究员作品"}), 403
+    elif source != "game":
+        source = "game"
     post = {
         "author": session["username"],
         "prompt": data.get("prompt", ""),
@@ -1401,7 +1408,7 @@ def community_create_post():
         "point_id": data.get("point_id", ""),
         "selections": data.get("selections", {}),
         "timestamp": time.time(),
-        "source": data.get("source", "game"),
+        "source": source,
     }
     post = create_post(post)
     return jsonify(post)
