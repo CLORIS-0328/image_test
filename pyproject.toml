@@ -1,0 +1,18 @@
+[project]
+name = "sigs-design"
+version = "0.1.0"
+description = "AI-powered campus design platform for Tsinghua SIGS"
+readme = "README.md"
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "flask>=3.0",
+    "requests>=2.31",
+    "python-dotenv>=1.0",
+    "urllib3<2",
+    "gunicorn>=21.2",
+    "bcrypt>=4.0",
+    "Pillow>=10.0",
+]
+
+[tool.uv]
+package = false

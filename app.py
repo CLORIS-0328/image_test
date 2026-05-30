@@ -1375,9 +1375,7 @@ def submit_survey():
     if user_survey_completed(username):
         return jsonify({"error": "您已完成问卷调查，无需重复提交"}), 409
 
-    # Mark as completed and save survey
-    set_user_survey_completed(username)
-
+    # Save survey first, then mark as completed (only if save succeeds)
     survey_entry = {
         "username": username,
         "age": data.get("age", "").strip(),
@@ -1391,6 +1389,7 @@ def submit_survey():
     }
 
     create_survey(survey_entry)
+    set_user_survey_completed(username)
     return jsonify({"message": "感谢您的反馈！", "survey_completed": True})
 
 

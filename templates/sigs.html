@@ -856,8 +856,11 @@ async function authAction() {
       errEl.style.display = "block"; return;
     }
     state.loggedIn = true; state.username = data.username;
-    // Also check admin status
-    try { const me = await (await fetch("/api/auth/me")).json(); state.isAdmin = me.admin || false; } catch(e) {}
+    try {
+      const me = await (await fetch("/api/auth/me")).json();
+      state.isAdmin = me.admin || false;
+      state.isResearcher = me.researcher || false;
+    } catch(e) {}
     navigate("welcome");
   } catch(e) { errEl.textContent = "网络错误"; errEl.style.display = "block"; }
 }
@@ -872,6 +875,7 @@ function toggleAuthMode() {
 async function logout() {
   await fetch("/api/auth/logout", { method:"POST" });
   state.loggedIn = false; state.username = "";
+  state.isAdmin = false; state.isResearcher = false;
   navigate("auth");
 }
 window.logout = logout;
