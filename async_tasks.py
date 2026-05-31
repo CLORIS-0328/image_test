@@ -162,7 +162,7 @@ def async_task(func):
 
 
 # LLM-specific async functions
-def call_llm_async(messages, model, base_url, api_key, max_tokens=800):
+def call_llm_async(messages, model, base_url, api_key, max_tokens=800, temperature=0.8):
     """Execute LLM call (to be used in async context)."""
     import requests
     url = f"{base_url.rstrip('/')}/chat/completions"
@@ -170,7 +170,7 @@ def call_llm_async(messages, model, base_url, api_key, max_tokens=800):
         "model": model,
         "messages": messages,
         "max_tokens": max_tokens,
-        "temperature": 0.8,
+        "temperature": temperature,
     }
     resp = requests.post(url, headers={
         "Authorization": f"Bearer {api_key}",
@@ -181,9 +181,11 @@ def call_llm_async(messages, model, base_url, api_key, max_tokens=800):
     return resp.json()["choices"][0]["message"]["content"]
 
 
-def submit_llm_task(messages, model, base_url, api_key, max_tokens=800):
+def submit_llm_task(messages, model, base_url, api_key, max_tokens=800, temperature=0.8):
     """Submit LLM call as async task, returns task_id immediately."""
-    return submit_task(call_llm_async, messages, model, base_url, api_key, max_tokens)
+    return submit_task(
+        call_llm_async, messages, model, base_url, api_key, max_tokens, temperature
+    )
 
 
 # Image generation async wrapper

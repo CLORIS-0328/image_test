@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>减碳评估测试 · Carbon Compare</title>
+    <style>
+        :root {
+            --bg: #0f1419;
+            --card: #1a2332;
+            --text: #e8eaed;
+            --muted: #9aa0a6;
+            --accent: #22c55e;
+            --accent2: #3b82f6;
+            --warn: #f59e0b;
+            --err: #ef4444;
+            --border: rgba(255,255,255,.1);
+            --radius: 12px;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg); color: var(--text); min-height: 100vh; line-height: 1.5;
+        }
+        .header { text-align: center; padding: 32px 20px 16px; }
+        .header h1 { font-size: 26px; font-weight: 700; margin-bottom: 6px; }
+        .header p { color: var(--muted); font-size: 14px; }
+        .header a { color: var(--accent2); text-decoration: none; font-size: 13px; }
+        .container { max-width: 960px; margin: 0 auto; padding: 0 20px 48px; display: grid; gap: 16px; }
+        .card {
+            background: var(--card); border: 1px solid var(--border);
+            border-radius: var(--radius); padding: 20px;
+        }
+        .card-title { font-size: 14px; font-weight: 600; margin-bottom: 14px; color: var(--accent); }
+        .row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+        @media (max-width: 700px) { .row { grid-template-columns: 1fr; } }
+        label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+        input, textarea, select {
+            width: 100%; background: rgba(0,0,0,.25); border: 1px solid var(--border);
+            border-radius: 8px; padding: 10px 12px; color: var(--text); font-size: 14px;
+            font-family: inherit;
+        }
+        input:focus, textarea:focus { outline: none; border-color: var(--accent2); }
+        textarea { min-height: 72px; resize: vertical; }
+        .preview {
+            margin-top: 10px; border-radius: 8px; overflow: hidden;
+            background: #000; min-height: 120px; display: flex; align-items: center; justify-content: center;
+        }
+        .preview img { max-width: 100%; max-height: 200px; object-fit: contain; }
+        .preview .placeholder { color: var(--muted); font-size: 12px; padding: 24px; }
+        .btn {
+            display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+            padding: 12px 20px; font-size: 14px; font-weight: 600; border: none;
+            border-radius: 8px; cursor: pointer; transition: opacity .2s;
+        }
+        .btn:disabled { opacity: .45; cursor: not-allowed; }
+        .btn-primary { background: var(--accent); color: #052e16; width: 100%; }
+        .btn-outline { background: transparent; border: 1px solid var(--border); color: var(--text); }
+        .btn-sm { padding: 8px 12px; font-size: 12px; width: auto; }
+        .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+        .status {
+            padding: 12px 14px; border-radius: 8px; font-size: 13px;
+            border: 1px solid var(--border);
+        }
+        .status.loading { border-color: var(--accent2); background: rgba(59,130,246,.1); }
+        .status.ok { border-color: var(--accent); background: rgba(34,197,94,.1); }
+        .status.err { border-color: var(--err); background: rgba(239,68,68,.1); }
+        .auth-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: flex-end; }
+        .auth-row .field { flex: 1; min-width: 120px; }
+        .badge {
+            display: inline-block; padding: 4px 10px; border-radius: 20px;
+            font-size: 12px; font-weight: 600;
+        }
+        .badge.yes { background: rgba(34,197,94,.2); color: #4ade80; }
+        .badge.no { background: rgba(239,68,68,.2); color: #f87171; }
+        .score-big { font-size: 42px; font-weight: 800; color: var(--accent); line-height: 1; }
+        .metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; margin-top: 16px; }
+        .metric {
+            background: rgba(0,0,0,.2); border-radius: 8px; padding: 12px;
+            border: 1px solid var(--border);
+        }
+        .metric .val { font-size: 20px; font-weight: 700; }
+        .metric .lbl { font-size: 11px; color: var(--muted); margin-top: 4px; }
+        .dim-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 12px; }
+        .dim-table th, .dim-table td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); }
+        .dim-table th { color: var(--muted); font-weight: 600; }
+        ul.changes { margin: 8px 0 0 18px; font-size: 13px; color: var(--muted); }
+        #result-panel { display: none; }
+        #result-panel.show { display: block; }
+        pre.raw { font-size: 11px; overflow: auto; max-height: 200px; background: #000; padding: 12px; border-radius: 8px; margin-top: 12px; color: #94a3b8; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🌿 减碳评估测试页</h1>
+        <p>对比改造前/后校园全景图，由 LLM 评估环保提升与碳减排估算</p>
+        <p style="margin-top:8px;"><a href="/sigs">← 返回主应用</a> · <a href="/">图生图工具</a></p>
+    </div>
+
+    <div class="container">
+        <div class="card">
+            <div class="card-title">1. 登录（API 需 Session）</div>
+            <div id="auth-status" class="status" style="margin-bottom:12px;">检查登录状态…</div>
+            <div class="auth-row" id="auth-form">
+                <div class="field">
+                    <label>用户名</label>
+                    <input type="text" id="auth-user" placeholder="jump">
+                </div>
+                <div class="field">
+                    <label>密码</label>
+                    <input type="password" id="auth-pass" placeholder="密码">
+                </div>
+                <button class="btn btn-outline btn-sm" onclick="doLogin()">登录</button>
+                <button class="btn btn-outline btn-sm" onclick="doLogout()">退出</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-title">2. 图片 URL</div>
+            <div class="row">
+                <div>
+                    <label>改造前 before_image_url</label>
+                    <input type="text" id="before-url" placeholder="/panorama_images/.../1.jpg">
+                    <div class="btn-row">
+                        <button class="btn btn-outline btn-sm" onclick="loadSampleBefore()">加载地图样例点</button>
+                    </div>
+                    <div class="preview" id="before-preview"><span class="placeholder">预览</span></div>
+                </div>
+                <div>
+                    <label>改造后 after_image_url</label>
+                    <input type="text" id="after-url" placeholder="/static/converted/xxx.jpg">
+                    <div class="btn-row">
+                        <button class="btn btn-outline btn-sm" onclick="loadMyDoneProject()">从我的已完成作品选一张</button>
+                    </div>
+                    <div class="preview" id="after-preview"><span class="placeholder">预览</span></div>
+                </div>
+            </div>
+            <div style="margin-top:14px;">
+                <label>设计说明 design_prompt（可选）</label>
+                <textarea id="design-prompt" placeholder="例如：将广场改造为生态花园，增加绿植与透水铺装…"></textarea>
+            </div>
+            <div style="margin-top:12px;">
+                <label>语言 lang</label>
+                <select id="lang">
+                    <option value="cn">中文 cn</option>
+                    <option value="en">English en</option>
+                </select>
+            </div>
+            <button class="btn btn-primary" id="run-btn" style="margin-top:16px;" onclick="runCompare()">
+                开始减碳对比分析
+            </button>
+        </div>
+
+        <div id="status-area"></div>
+
+        <div class="card" id="result-panel">
+            <div class="card-title">3. 评估结果</div>
+            <div id="result-summary"></div>
+            <div class="metrics" id="result-metrics"></div>
+            <table class="dim-table" id="result-dims"></table>
+            <ul class="changes" id="result-changes"></ul>
+            <p id="result-limitations" style="margin-top:12px;font-size:12px;color:var(--muted);"></p>
+            <details style="margin-top:12px;">
+                <summary style="cursor:pointer;font-size:12px;color:var(--muted);">原始 JSON</summary>
+                <pre class="raw" id="result-raw"></pre>
+            </details>
+        </div>
+    </div>
+
+    <script>
+        let pollTimer = null;
+
+        function thumbUrl(url) {
+            if (!url) return "";
+            if (url.startsWith("http")) return url;
+            return "/thumb" + (url.startsWith("/") ? url : "/" + url);
+        }
+
+        function updatePreview(inputId, previewId) {
+            const url = document.getElementById(inputId).value.trim();
+            const box = document.getElementById(previewId);
+            if (!url) {
+                box.innerHTML = '<span class="placeholder">预览</span>';
+                return;
+            }
+            const src = thumbUrl(url);
+            box.innerHTML = '<img src="' + src + '" alt="preview" onerror="this.parentElement.innerHTML=\'<span class=placeholder>无法加载预览</span>\'">';
+        }
+
+        ["before-url", "after-url"].forEach(id => {
+            document.getElementById(id).addEventListener("input", () => {
+                updatePreview(id, id === "before-url" ? "before-preview" : "after-preview");
+            });
+        });
+
+        function showStatus(msg, type) {
+            const cls = type === "err" ? "err" : (type === "ok" ? "ok" : "loading");
+            document.getElementById("status-area").innerHTML =
+                '<div class="status ' + cls + '">' + msg + '</div>';
+        }
+
+        async function checkAuth() {
+            const el = document.getElementById("auth-status");
+            try {
+                const r = await fetch("/api/auth/me");
+                const d = await r.json();
+                if (d.logged_in) {
+                    el.className = "status ok";
+                    el.textContent = "已登录：" + d.username +
+                        (d.researcher ? " · 研究员" : "") +
+                        (d.admin ? " · 管理员" : "");
+                } else {
+                    el.className = "status err";
+                    el.textContent = "未登录，请先登录后再调用减碳 API";
+                }
+            } catch (e) {
+                el.className = "status err";
+                el.textContent = "无法检查登录：" + e.message;
+            }
+        }
+
+        async function doLogin() {
+            const username = document.getElementById("auth-user").value.trim();
+            const password = document.getElementById("auth-pass").value.trim();
+            if (!username || !password) { alert("请输入用户名和密码"); return; }
+            const r = await fetch("/api/auth/login", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ username, password })
+            });
+            const d = await r.json();
+            if (d.error) { alert(d.error); return; }
+            await checkAuth();
+        }
+
+        async function doLogout() {
+            await fetch("/api/auth/logout", { method: "POST" });
+            await checkAuth();
+        }
+
+        async function loadSampleBefore() {
+            try {
+                const pts = await (await fetch("/api/map/points")).json();
+                if (!pts.length) { alert("地图点为空"); return; }
+                const pt = pts[0];
+                document.getElementById("before-url").value = pt.image_url || "";
+                updatePreview("before-url", "before-preview");
+                if (pt.id) showStatus("已填入样例点：" + pt.id, "ok");
+            } catch (e) {
+                alert("加载地图点失败：" + e.message);
+            }
+        }
+
+        async function loadMyDoneProject() {
+            try {
+                const r = await fetch("/api/projects?page=1&per_page=20");
+                if (r.status === 401) { alert("请先登录"); return; }
+                const data = await r.json();
+                const done = (data.items || []).filter(p => p.status === "done" && p.result_url);
+                if (!done.length) {
+                    alert("没有已完成的生成作品，请先在主应用生成一张图");
+                    return;
+                }
+                const p = done[0];
+                document.getElementById("after-url").value = p.result_url;
+                if (p.panorama_url && !document.getElementById("before-url").value.trim()) {
+                    document.getElementById("before-url").value = p.panorama_url;
+                    updatePreview("before-url", "before-preview");
+                }
+                if (p.prompt) document.getElementById("design-prompt").value = p.prompt;
+                updatePreview("after-url", "after-preview");
+                showStatus("已选用作品：" + p.id, "ok");
+            } catch (e) {
+                alert("加载作品失败：" + e.message);
+            }
+        }
+
+        function renderResult(res) {
+            document.getElementById("result-panel").classList.add("show");
+            const eco = res.is_more_eco_friendly;
+            const badge = eco === true
+                ? '<span class="badge yes">改造后更环保</span>'
+                : (eco === false
+                    ? '<span class="badge no">改造后未明显更环保</span>'
+                    : '<span class="badge">待判断</span>');
+
+            document.getElementById("result-summary").innerHTML =
+                badge +
+                '<p style="margin-top:12px;font-size:15px;">' + (res.summary || "—") + '</p>' +
+                '<div style="margin-top:12px;"><span class="score-big">' +
+                (res.eco_improvement_score != null ? res.eco_improvement_score : "—") +
+                '</span> <span style="color:var(--muted);font-size:14px;">/ 100 环保提升分</span></div>';
+
+            const pct = res.estimated_carbon_reduction_percent;
+            const kg = res.estimated_annual_co2_reduction_kg;
+            document.getElementById("result-metrics").innerHTML =
+                '<div class="metric"><div class="val">' + (pct != null ? pct + "%" : "—") + '</div><div class="lbl">预估碳减排比例</div></div>' +
+                '<div class="metric"><div class="val">' + (kg != null ? Math.round(kg) + " kg" : "—") + '</div><div class="lbl">年减排 CO₂e（粗估）</div></div>' +
+                '<div class="metric"><div class="val">' + (res.confidence || "—") + '</div><div class="lbl">置信度</div></div>';
+
+            const dims = res.dimensions || {};
+            let rows = "<tr><th>维度</th><th>改造前</th><th>改造后</th><th>说明</th></tr>";
+            const labels = {
+                vegetation_carbon_sink: "植被碳汇",
+                energy_and_buildings: "建筑能源",
+                low_carbon_mobility: "低碳交通",
+                water_sponge_and_materials: "海绵与材料"
+            };
+            for (const [key, label] of Object.entries(labels)) {
+                const d = dims[key] || {};
+                rows += "<tr><td>" + label + "</td><td>" + (d.before_score ?? "—") +
+                    "</td><td>" + (d.after_score ?? "—") + "</td><td>" + (d.note || "") + "</td></tr>";
+            }
+            document.getElementById("result-dims").innerHTML = rows;
+
+            const changes = res.key_changes || [];
+            document.getElementById("result-changes").innerHTML = changes.length
+                ? changes.map(c => "<li>" + c + "</li>").join("")
+                : "<li>（无）</li>";
+
+            let lim = res.limitations || "";
+            if (res.assumptions && res.assumptions.length) {
+                lim += " 假设：" + res.assumptions.join("；");
+            }
+            document.getElementById("result-limitations").textContent = lim;
+            document.getElementById("result-raw").textContent = JSON.stringify(res, null, 2);
+        }
+
+        async function runCompare() {
+            const before = document.getElementById("before-url").value.trim();
+            const after = document.getElementById("after-url").value.trim();
+            if (!before || !after) {
+                showStatus("请填写改造前、改造后图片 URL", "err");
+                return;
+            }
+
+            const btn = document.getElementById("run-btn");
+            btn.disabled = true;
+            document.getElementById("result-panel").classList.remove("show");
+            showStatus("提交分析任务…", "loading");
+
+            try {
+                const r = await fetch("/api/carbon/compare", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    credentials: "same-origin",
+                    body: JSON.stringify({
+                        before_image_url: before,
+                        after_image_url: after,
+                        design_prompt: document.getElementById("design-prompt").value.trim(),
+                        lang: document.getElementById("lang").value
+                    })
+                });
+                const d = await r.json();
+                if (!r.ok) {
+                    showStatus(d.error || "提交失败 " + r.status, "err");
+                    btn.disabled = false;
+                    return;
+                }
+
+                const taskId = d.async_task_id;
+                showStatus("任务已提交，轮询中… (" + taskId.slice(0, 8) + "…)", "loading");
+
+                let attempts = 0;
+                const poll = async () => {
+                    attempts++;
+                    const pr = await fetch("/api/carbon/compare/" + taskId, { credentials: "same-origin" });
+                    const pd = await pr.json();
+                    if (pd.status === "completed" && pd.result) {
+                        showStatus("分析完成（共轮询 " + attempts + " 次）", "ok");
+                        renderResult(pd.result);
+                        btn.disabled = false;
+                        return;
+                    }
+                    if (pd.status === "failed" || !pr.ok) {
+                        showStatus("分析失败：" + (pd.error || pr.status), "err");
+                        btn.disabled = false;
+                        return;
+                    }
+                    if (attempts >= 90) {
+                        showStatus("轮询超时（约 3 分钟）", "err");
+                        btn.disabled = false;
+                        return;
+                    }
+                    showStatus("LLM 分析中… 第 " + attempts + " 次轮询", "loading");
+                    pollTimer = setTimeout(poll, 2000);
+                };
+                pollTimer = setTimeout(poll, 1500);
+            } catch (e) {
+                showStatus("请求异常：" + e.message, "err");
+                btn.disabled = false;
+            }
+        }
+
+        checkAuth();
+    </script>
+</body>
+</html>

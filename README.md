@@ -143,6 +143,28 @@ gunicorn -c gunicorn_config.py wsgi:app
 - 需配置 `LLM_API_KEY`、`LLM_BASE_URL`、`LLM_MODEL`
 - 限流：`agent` 10 次/分钟；`agent_poll` 60 次/分钟（按 IP）
 
+### 减碳评估（双图对比）
+
+| 路由 | 方法 | 说明 |
+|------|------|------|
+| `/api/carbon/compare` | POST | 提交改造前/后图片 URL，返回 `async_task_id` |
+| `/api/carbon/compare/<task_id>` | GET | 轮询评估结果 |
+
+请求体示例：
+
+```json
+{
+  "before_image_url": "/panorama_images/panorama_images_XXX/1.jpg",
+  "after_image_url": "/static/converted/abc.jpg",
+  "design_prompt": "生态花园改造…",
+  "lang": "cn"
+}
+```
+
+返回 `result` 含：`is_more_eco_friendly`、`eco_improvement_score`、`estimated_carbon_reduction_percent`、`estimated_annual_co2_reduction_kg`、`dimensions`、`key_changes` 等（LLM 估算，非实测 LCA）。
+
+**测试页**：浏览器打开 [http://127.0.0.1:5000/carbon-test](http://127.0.0.1:5000/carbon-test) — 登录后可填前后图 URL、一键分析并查看结果。
+
 ### 社区
 
 | 路由 | 方法 | 认证 | 说明 |

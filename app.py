@@ -40,6 +40,7 @@ from database import (
 )
 from rate_limit import check_rate_limit
 from async_tasks import submit_llm_task, get_task_result, cleanup_old_tasks
+from carbon_eval import build_comparison_messages, parse_carbon_response
 
 app = Flask(__name__)
 
@@ -548,6 +549,11 @@ def serve_assets(subpath):
 @app.route("/convert")
 def convert_page():
     return render_template("convert.html")
+
+
+@app.route("/carbon-test")
+def carbon_test_page():
+    return render_template("carbon_test.html")
 
 
 @app.route("/api/convert", methods=["POST"])
@@ -1671,6 +1677,79 @@ def project_status(project_id):
 def delete_project_route(project_id):
     delete_project(project_id, session["username"])
     return jsonify({"message": "已删除"})
+
+
+# ═══════════════════════════════════════════
+#  Carbon impact evaluation (LLM vision)
+# ═══════════════════════════════════════════
+@app.route("/api/carbon/compare", methods=["POST"])
+@_require_auth
+def carbon_compare_start():
+    """Submit before/after campus images for LLM carbon-impact comparison."""
+    if not LLM_API_KEY:
+        return jsonify({"error": "LLM 未配置，请设置 LLM_API_KEY"}), 503
+
+    ip = request.headers.get("X-Real-IP", request.remote_addr)
+    is_limited, remaining, reset_time = check_rate_limit(
+        f"carbon:{ip}", max_hits=10, window=60
+    )
+    if is_limited:
+        return jsonify({"error": "碳评估请求过于频繁，请稍后再试", "retry_after": reset_time}), 429
+
+    data = request.get_json() or {}
+    before_url = (data.get("before_image_url") or "").strip()
+    after_url = (data.get("after_image_url") or "").strip()
+    if not before_url or not after_url:
+        return jsonify({"error": "请提供 before_image_url 与 after_image_url"}), 400
+
+    try:
+        messages = build_comparison_messages(
+            before_url,
+            after_url,
+            _safe_path,
+            design_prompt=(data.get("design_prompt") or "").strip(),
+            lang=data.get("lang", "cn"),
+        )
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+
+    task_id = submit_llm_task(
+        messages, LLM_MODEL, LLM_BASE_URL, LLM_API_KEY,
+        max_tokens=2000, temperature=0.3,
+    )
+    return jsonify({
+        "async_task_id": task_id,
+        "status": "processing",
+        "message": "碳评估分析中，请轮询结果",
+    })
+
+
+@app.route("/api/carbon/compare/<task_id>", methods=["GET"])
+@_require_auth
+def carbon_compare_poll(task_id):
+    """Poll async carbon comparison task."""
+    ip = request.headers.get("X-Real-IP", request.remote_addr)
+    is_limited, remaining, reset_time = check_rate_limit(
+        f"carbon_poll:{ip}", max_hits=60, window=60
+    )
+    if is_limited:
+        return jsonify({"error": "轮询过于频繁", "retry_after": reset_time}), 429
+
+    task_result = get_task_result(task_id)
+    status = task_result.get("status")
+
+    if status == "not_found":
+        return jsonify({"error": "任务不存在"}), 404
+    if status == "completed":
+        parsed = parse_carbon_response(task_result.get("result") or "")
+        return jsonify({"status": "completed", "result": parsed})
+    if status == "failed":
+        return jsonify({
+            "status": "failed",
+            "error": task_result.get("error", "LLM 处理失败"),
+        }), 500
+
+    return jsonify({"status": "processing", "message": "分析进行中..."})
 
 
 def _periodic_cleanup():

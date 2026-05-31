@@ -40,6 +40,7 @@ app.py              # Flask main (1626 lines, 28 routes) — all business logic
 config.py           # API keys, URLs, constants from env vars
 database.py         # SQLite layer — thread-local connections, all CRUD
 async_tasks.py      # ThreadPoolExecutor for non-blocking LLM calls
+carbon_eval.py      # LLM vision: before/after campus carbon-impact comparison
 rate_limit.py       # File-based rate limiting (cross-worker via fcntl/locks)
 templates/
   sigs.html         # Main SPA (2944 lines) — inline CSS/JS, no build tools
