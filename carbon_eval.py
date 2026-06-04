@@ -31,6 +31,11 @@ SYSTEM_PROMPT_CN = """你是一位校园可持续设计与碳排放评估专家�
 - 碳减排百分比与年减排量为基于典型校园尺度的**估算区间**，须标注置信度与假设
 - 若改造后并不更环保，如实说明
 
+## 语言要求
+- 禁止使用夸张或绝对化措辞（如：大幅、完全、彻底、极大、巨大、显著、substantially、completely、dramatically、hugely、enormously）
+- 使用中性、保守的描述词（如：略有提升、有所改善、部分优化、moderate、some improvement、partial、slight）
+- 数值估算应偏向保守，宁可低估也不要高估
+
 ## 输出 JSON 字段（必须全部包含）
 {
   "summary": "200字以内的中文总结",
@@ -55,6 +60,11 @@ SYSTEM_PROMPT_EN = """You are an expert in campus sustainable design and carbon 
 - Image 2 (after): redesigned scene
 
 Infer only from visible design elements (vegetation, buildings, mobility, energy, paving, water, etc.). Respond with strict JSON only (no text outside the JSON object).
+
+## Language requirements
+- Do NOT use exaggerated or absolute terms (e.g., substantially, completely, dramatically, hugely, enormously, drastically, entirely)
+- Use moderate, conservative descriptors (e.g., moderate improvement, partial optimization, slight increase, some enhancement)
+- Numerical estimates should lean conservative — underestimate rather than overestimate
 
 ## Output JSON (all fields required)
 {
