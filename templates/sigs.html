@@ -143,8 +143,10 @@ html, body { height:100%; overflow-x:hidden; font-family:-apple-system,BlinkMacS
 
 #pano-hint {
   position:fixed; bottom:90px; left:50%; transform:translateX(-50%);
-  z-index:62; color:rgba(255,255,255,.45); font-size:13px;
+  z-index:62; color:rgba(255,255,255,.9); font-size:15px; font-weight:600;
+  text-shadow:0 2px 8px rgba(0,0,0,.7);
   pointer-events:none; transition:opacity .6s; opacity:0;
+  background:rgba(0,0,0,.4); padding:8px 16px; border-radius:20px;
 }
 #pano-hint.show { opacity:1; }
 #pano-hint.fade { opacity:0; }
@@ -218,7 +220,7 @@ html, body { height:100%; overflow-x:hidden; font-family:-apple-system,BlinkMacS
   border-radius:10px; padding:12px; color:var(--text); font-size:13px;
   font-family:inherit; resize:vertical; min-height:60px; margin-bottom:16px;
 }
-#agent-generate-btn { width:100%; margin-top:12px; display:none; }
+#agent-generate-btn { width:100%; margin-top:12px; }
 #agent-generate-btn:disabled { opacity:.4; cursor:not-allowed; }
 
 /* Chat UI */
@@ -245,6 +247,19 @@ html, body { height:100%; overflow-x:hidden; font-family:-apple-system,BlinkMacS
   font-size:13px; font-family:inherit; text-align:left; transition:all .2s;
 }
 #agent-options button:hover { border-color:var(--accent); background:rgba(124,58,237,.12); }
+#agent-options.researcher-card-grid {
+  display:flex; flex-direction:column; gap:10px;
+}
+.researcher-card-grid .researcher-round-note { width:100%; }
+.researcher-option-card {
+  min-height:74px; padding:12px 16px !important; text-align:left !important;
+  display:flex; flex-direction:row; align-items:center; justify-content:flex-start; gap:14px;
+  border-radius:16px !important; background:linear-gradient(90deg,rgba(124,58,237,.18),rgba(255,255,255,.045)) !important;
+  border:1px solid rgba(255,255,255,.14) !important;
+}
+.researcher-option-card:hover { transform:translateX(3px); border-color:var(--accent2) !important; }
+.researcher-option-card .ro-icon { font-size:30px; line-height:1; width:38px; text-align:center; }
+.researcher-option-card .ro-letter { font-size:18px; font-weight:800; color:var(--accent2); letter-spacing:1px; }
 #agent-input-row input::placeholder { color:rgba(255,255,255,.3); }
 #voice-btn {
   flex-shrink:0; width:38px; height:38px; border-radius:50%;
@@ -445,7 +460,7 @@ html, body { height:100%; overflow-x:hidden; font-family:-apple-system,BlinkMacS
   position:fixed; z-index:202; background:var(--card-bg); backdrop-filter:blur(20px);
   border-radius:16px; border:1px solid rgba(255,255,255,.12); padding:24px;
   max-width:360px; width:calc(100% - 32px); box-shadow:0 16px 48px rgba(0,0,0,.5);
-  transition:all .35s ease; animation:tutIn .3s ease-out;
+  transition:all .35s ease; animation:tutIn .3s ease-out; display:none;
 }
 @keyframes tutIn { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
 .tutorial-step-num { font-size:11px; color:var(--accent2); text-transform:uppercase; letter-spacing:2px; margin-bottom:4px; }
@@ -455,9 +470,9 @@ html, body { height:100%; overflow-x:hidden; font-family:-apple-system,BlinkMacS
 .tutorial-dots { display:flex; gap:6px; flex:1; }
 .tutorial-dot { width:8px; height:8px; border-radius:50%; background:rgba(255,255,255,.2); transition:all .2s; }
 .tutorial-dot.active { background:var(--accent); width:24px; border-radius:4px; }
-.tutorial-skip { background:transparent; border:none; color:var(--text2); cursor:pointer; font-size:13px; font-family:inherit; }
-.tutorial-next { background:var(--accent); color:#fff; border:none; padding:8px 20px; border-radius:20px; cursor:pointer; font-size:14px; font-weight:600; font-family:inherit; }
-.tutorial-prev { background:transparent; color:var(--text); border:1px solid rgba(255,255,255,.15); padding:8px 20px; border-radius:20px; cursor:pointer; font-size:14px; font-family:inherit; }
+.tutorial-skip { background:transparent; border:none; color:var(--text2); cursor:pointer; font-size:13px; font-family:inherit; white-space:nowrap; }
+.tutorial-next { background:var(--accent); color:#fff; border:none; padding:8px 20px; border-radius:20px; cursor:pointer; font-size:14px; font-weight:600; font-family:inherit; white-space:nowrap; }
+.tutorial-prev { background:transparent; color:var(--text); border:1px solid rgba(255,255,255,.15); padding:8px 20px; border-radius:20px; cursor:pointer; font-size:14px; font-family:inherit; white-space:nowrap; }
 
 /* Responsive */
 @media (max-width:768px) {
@@ -518,6 +533,118 @@ html, body { height:100%; overflow-x:hidden; font-family:-apple-system,BlinkMacS
   .community-card img { height:100px; }
   #my-designs-grid { grid-template-columns:1fr 1fr !important; }
 }
+
+/* ═════ 方案对比视图样式 ═════ */
+#plan-compare-view {
+  padding: 20px;
+  text-align: center;
+}
+.compare-title {
+  font-size: 18px;
+  font-weight: 600;
+  margin-bottom: 20px;
+  color: var(--accent2);
+}
+.compare-options {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  margin-bottom: 24px;
+  flex-wrap: wrap;
+}
+.compare-btn {
+  padding: 12px 24px;
+  border-radius: 24px;
+  border: 1px solid rgba(255,255,255,.15);
+  background: rgba(255,255,255,.05);
+  color: var(--text);
+  cursor: pointer;
+  transition: all 0.3s;
+  font-size: 14px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.compare-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(124,58,237,.1);
+  transform: translateY(-2px);
+}
+.plan-switcher {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  margin-top: 20px;
+  padding: 16px;
+  background: rgba(255,255,255,.05);
+  border-radius: 12px;
+}
+.switch-plan-btn {
+  background: var(--accent);
+  border: none;
+  padding: 10px 20px;
+  border-radius: 20px;
+  color: white;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  transition: all 0.2s;
+}
+.switch-plan-btn:hover {
+  opacity: 0.9;
+  transform: scale(1.05);
+}
+#current-plan-label {
+  font-size: 14px;
+  color: var(--text2);
+  font-weight: 500;
+  padding: 0 8px;
+}
+
+/* ═════ 社区三图对比样式 ═════ */
+.community-card .compare-images {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.community-card .compare-thumb {
+  width: 100%;
+  height: 80px;
+  object-fit: cover;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.community-card .compare-thumb:hover {
+  transform: scale(1.05);
+  border-color: var(--accent2);
+}
+.community-card .compare-thumb.active {
+  border: 2px solid var(--accent);
+  opacity: 1;
+}
+.compare-vote-btn {
+  background: rgba(124,58,237,.1);
+  border: none;
+  padding: 6px 12px;
+  border-radius: 16px;
+  color: white;
+  cursor: pointer;
+  font-size: 11px;
+  transition: all 0.2s;
+}
+.compare-vote-btn:hover {
+  background: rgba(124,58,237,.3);
+}
+.compare-vote-btn.voted {
+  background: rgba(34,197,94,.8);
+  cursor: default;
+}
+
 </style>
 </head>
 <body>
@@ -543,12 +670,15 @@ html, body { height:100%; overflow-x:hidden; font-family:-apple-system,BlinkMacS
   <h1>你的清华SIGS</h1>
   <p class="tagline">探索校园，用AI重新设计你的视角<br>Explore campus, redesign your perspective with AI</p>
   <div class="btn-group">
-    <button class="btn btn-primary" onclick="navigate('map')">开始游戏</button>
+    <button class="btn btn-primary" onclick="startNormalGame()">开始游戏</button>
     <button class="btn btn-outline" onclick="startTutorial()">引导教程</button>
     <button class="btn btn-outline" onclick="toggleSettings()">设置 Settings</button>
   </div>
   <div id="researcher-entry-wrap" style="margin-top:12px;display:none;">
-    <button class="btn btn-outline" onclick="state.researcherMode=true;navigate('map');" style="border-color:rgba(245,158,11,.5);color:#f59e0b;">🔬 研究员入口</button>
+    <div style="display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;">
+      <button class="btn btn-outline" onclick="state.researcherMode=true;navigate('map');" style="border-color:rgba(245,158,11,.5);color:#f59e0b;">🔬 研究员入口</button>
+      <button class="btn btn-outline" onclick="navigate('researcher')" style="border-color:rgba(245,158,11,.5);color:#f59e0b;">🖼 研究员画廊</button>
+    </div>
   </div>
   <div id="admin-entry-wrap" style="margin-top:8px;display:none;">
     <button class="btn btn-outline btn-sm" onclick="navigate('admin')" style="font-size:12px;opacity:.7;">⚙ 用户管理</button>
@@ -607,6 +737,27 @@ html, body { height:100%; overflow-x:hidden; font-family:-apple-system,BlinkMacS
   <div id="researcher-pagination"></div>
 </div>
 
+<div id="researcher-compare-overlay" style="position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.94);display:none;flex-direction:column;">
+  <div style="padding:14px 20px;display:flex;align-items:center;gap:12px;background:rgba(10,10,15,.95);border-bottom:1px solid rgba(255,255,255,.08);">
+    <h3 id="researcher-compare-title" style="font-size:16px;flex:1;">研究员作品对比</h3>
+    <button class="btn btn-outline btn-sm" onclick="closeResearcherCompare()">关闭</button>
+  </div>
+  <div style="flex:1;display:grid;grid-template-rows:minmax(0,1fr) minmax(0,1fr) auto;gap:12px;padding:16px;min-height:0;overflow:auto;">
+    <div style="display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0;"><span style="color:var(--text2);font-size:13px;">原图（点击可全景查看）</span><img id="researcher-before-img" onclick="openResearcherGalleryPano('before')" style="width:100%;height:100%;max-height:38vh;object-fit:contain;background:#050508;border-radius:12px;border:1px solid rgba(255,255,255,.08);cursor:zoom-in;"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;min-height:0;">
+      <div style="display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0;"><span style="color:var(--text2);font-size:13px;">方案A（语音文本）</span><img id="researcher-plan-a-img" onclick="openResearcherGalleryPano('plan_a')" style="width:100%;height:100%;max-height:32vh;object-fit:contain;background:#050508;border-radius:12px;border:1px solid rgba(255,255,255,.08);cursor:zoom-in;"></div>
+      <div style="display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0;"><span style="color:var(--text2);font-size:13px;">方案B（Agent引导）</span><img id="researcher-plan-b-img" onclick="openResearcherGalleryPano('plan_b')" style="width:100%;height:100%;max-height:32vh;object-fit:contain;background:#050508;border-radius:12px;border:1px solid rgba(255,255,255,.08);cursor:zoom-in;"></div>
+    </div>
+    <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+      <button class="btn btn-outline btn-sm" onclick="chooseResearcherPlan('plan_a')">方案A</button>
+      <button class="btn btn-outline btn-sm" onclick="chooseResearcherPlan('plan_b')">方案B</button>
+      <button class="btn btn-outline btn-sm" onclick="chooseResearcherPlan('both')">都喜欢</button>
+      <button class="btn btn-outline btn-sm" onclick="chooseResearcherPlan('neither')">都不喜欢</button>
+    </div>
+  </div>
+  <div id="researcher-carbon-panel" style="padding:0 16px 16px;display:none;"></div>
+</div>
+
 <!-- ════ ADMIN PAGE ════ -->
 <div id="page-admin" class="page">
   <div id="admin-topbar" style="padding:12px 20px;display:flex;align-items:center;gap:12px;border-bottom:1px solid rgba(255,255,255,.08);background:rgba(10,10,15,.95);flex-shrink:0;">
@@ -634,12 +785,18 @@ html, body { height:100%; overflow-x:hidden; font-family:-apple-system,BlinkMacS
 
 <!-- ════ GLOBAL UI (outside page containers) ════ -->
 <div id="topbar">
-  <h2>清华大学深圳国际研究生院</h2>
-  <span class="badge">校园实景</span>
-  <span class="count" id="point-count"></span>
-  <button class="topbar-btn" onclick="navigate('welcome')">🏠 首页</button>
-  <button class="topbar-btn" id="community-nav-btn" onclick="navigate('community')">社区</button>
-  <button class="topbar-btn" id="researcher-nav-btn" onclick="navigate('researcher')" style="display:none;">🔬 研究员</button>
+  <div style="display:flex;align-items:center;gap:12px;">
+    <h2>清华大学深圳国际研究生院</h2>
+    <span class="badge">校园实景</span>
+    <span class="count" id="point-count"></span>
+    <button class="topbar-btn" onclick="navigate('welcome')">🏠 首页</button>
+  </div>
+  <div style="margin-left:auto !important;display:flex;align-items:center;gap:12px;">
+    <span id="user-display" style="color:var(--text2);font-size:13px;"></span>
+    <button class="topbar-btn" id="community-nav-btn" onclick="navigate('community')">社区</button>
+    <button class="topbar-btn" id="researcher-nav-btn" onclick="navigate('researcher')" style="display:none;">研究员画廊</button>
+    <button class="topbar-btn" onclick="logout()">退出登录</button>
+  </div>
 </div>
 <div id="mode-toggle">
   <button class="mode-btn active" id="mode-explore" onclick="setMode('explore')">漫游模式</button>
@@ -669,6 +826,10 @@ html, body { height:100%; overflow-x:hidden; font-family:-apple-system,BlinkMacS
   </div>
   <div id="agent-body">
     <div id="agent-chat"></div>
+    <div id="agent-round-header" style="display:none;padding-bottom:16px;border-bottom:1px solid rgba(255,255,255,.08);margin-bottom:16px;">
+      <div id="agent-round-label" style="font-size:12px;color:var(--accent2);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;"></div>
+      <div id="agent-round-title" style="font-size:20px;font-weight:700;"></div>
+    </div>
     <div id="agent-bottom">
       <div id="agent-options"></div>
       <div id="agent-confirm" style="display:none;flex-direction:column;gap:8px;">
@@ -680,6 +841,7 @@ html, body { height:100%; overflow-x:hidden; font-family:-apple-system,BlinkMacS
         <button id="voice-btn" title="语音输入" onclick="toggleVoiceInput()" style="display:none;">🎤</button>
         <button class="btn btn-primary btn-sm" onclick="agentSendInput()">发送</button>
       </div>
+      <button id="agent-generate-btn" class="btn btn-primary btn-sm" onclick="generateFrom4Round()" style="display:none;">生成设计</button>
     </div>
     <div id="gen-overlay">
       <div class="gen-ring"></div>
@@ -699,6 +861,21 @@ html, body { height:100%; overflow-x:hidden; font-family:-apple-system,BlinkMacS
         <button class="btn btn-outline btn-sm" onclick="skipSurvey()" style="width:100%;margin-top:6px;font-size:11px;opacity:.6;">跳过，以后再说</button>
       </div>
       <button class="btn btn-outline btn-sm" id="gen-cancel-btn" onclick="cancelGeneration()" style="margin-top:8px;">取消</button>
+    </div>
+    <!-- 方案对比视图 -->
+    <div id="plan-compare-view" style="display:none;padding:20px;text-align:center;">
+      <div class="compare-title">🎯 请选择你更喜欢的设计方案</div>
+      <div class="compare-options">
+        <button class="compare-btn" data-choice="plan_a" onclick="handlePlanChoice('plan_a')">📐 方案A</button>
+        <button class="compare-btn" data-choice="plan_b" onclick="handlePlanChoice('plan_b')">🎨 方案B</button>
+        <button class="compare-btn" data-choice="both" onclick="handlePlanChoice('both')">💖 两个都喜欢</button>
+        <button class="compare-btn" data-choice="neither" onclick="handlePlanChoice('neither')">👎 两个都不喜欢</button>
+      </div>
+      <div class="plan-switcher">
+        <button class="switch-plan-btn" onclick="switchPlan('prev')">← 查看方案A</button>
+        <span id="current-plan-label" style="font-size:13px;color:var(--text2);">当前: 方案A</span>
+        <button class="switch-plan-btn" onclick="switchPlan('next')">查看方案B →</button>
+      </div>
     </div>
     <div id="gen-result-actions" style="display:none;margin-top:16px;text-align:center;">
       <p style="color:var(--accent2);font-weight:600;margin-bottom:12px;">✅ 生成完成！</p>
@@ -768,7 +945,7 @@ const state = {
   language: localStorage.getItem("sigs_language") || "cn",
   route: "auth", mode: "explore",
   username: "", loggedIn: false, authMode: "register", isAdmin: false,
-  mapPoints: [], currentPoint: null,
+  mapPoints: [], currentPoint: null, selectedPoint: null,
   designSelections: { style:null, color:null, elements:null, atmosphere:null },
   designRound: 1, compiledPrompt: "", systemPrompt: "",
   genTaskId: null, genTimer: null, genResult: null, pollingTimer: null,
@@ -782,6 +959,14 @@ const state = {
   agentSessionId: "", agentPhase: "guiding", agentRound: 0, useLLM: true,
   isResearcher: false, researcherMode: false, researcherSubMode: null,
   researcherPage: 1, researcherTotal: 0,
+  // 新增：研究对比流程字段
+  designFlowMode: null,      // "free" | "guided" | null
+  userFreeInput: "",         // 用户自由输入内容
+  planAUrl: null,            // 方案A图片URL
+  planBUrl: null,            // 方案B图片URL
+  currentPlanView: "plan_a", // 当前查看的方案
+  planChoice: null,          // "plan_a" | "plan_b" | "both" | "neither"
+  communityVotes: {},         // 本地投票缓存 {postId: {plan_a: 0, plan_b: 0}}
 };
 window.state = state;
 
@@ -792,6 +977,17 @@ function saveLang() { localStorage.setItem("sigs_language", state.language); }
 // ═══════════════════════════════════════
 //  Router & Page Render
 // ═══════════════════════════════════════
+function startNormalGame() {
+  state.researcherMode = false;
+  state.researcherSubMode = null;
+  state.designFlowMode = null;
+  state.agentSessionId = null;
+  state.agentRound = 0;
+  state.researcherAgentSelections = [];
+  navigate('map');
+}
+window.startNormalGame = startNormalGame;
+
 function navigate(route) {
   if (route !== "auth" && !state.loggedIn) {
     state.route = "auth";
@@ -799,9 +995,9 @@ function navigate(route) {
     renderPage();
     return;
   }
-  if (route === "researcher" && !state.isResearcher) {
-    state.route = "welcome";
-    window.location.hash = "welcome";
+  if (route === "researcher" && !state.loggedIn) {
+    state.route = "auth";
+    window.location.hash = "auth";
     renderPage();
     return;
   }
@@ -873,10 +1069,40 @@ function toggleAuthMode() {
 }
 
 async function logout() {
-  await fetch("/api/auth/logout", { method:"POST" });
-  state.loggedIn = false; state.username = "";
-  state.isAdmin = false; state.isResearcher = false;
-  navigate("auth");
+  try {
+    await fetch("/api/auth/logout", { method:"POST" });
+  } catch(e) {
+    console.warn("Logout request failed:", e);
+  }
+
+  // Frontend hard reset (never depend on backend response)
+  state.loggedIn = false;
+  state.username = "";
+  state.isAdmin = false;
+  state.isResearcher = false;
+  state.researcherMode = false;
+  state.researcherSubMode = null;
+  state.mode = "explore";
+  state.currentPoint = null;
+  state.agentSessionId = "";
+  state.agentPhase = "guiding";
+  state.agentRound = 0;
+
+  try { closePano(); } catch(e) {}
+  try { resetGenOverlay(); } catch(e) {}
+  try { document.getElementById("agent-sidebar").classList.remove("open"); } catch(e) {}
+  try { document.getElementById("pano-layer").classList.remove("active"); } catch(e) {}
+  try { document.getElementById("topbar").classList.remove("transparent"); } catch(e) {}
+  try { document.getElementById("topbar").style.display = "none"; } catch(e) {}
+  try { document.getElementById("mode-toggle").style.display = "none"; } catch(e) {}
+  try {
+    var authErr = document.getElementById("auth-error");
+    if (authErr) { authErr.textContent = ""; authErr.style.display = "none"; }
+  } catch(e) {}
+
+  state.route = "auth";
+  window.location.hash = "auth";
+  renderPage();
 }
 window.logout = logout;
 window.addEventListener("hashchange", () => {
@@ -891,6 +1117,7 @@ function renderPage() {
 
   // When navigating away from map, always clean up global overlays
   if (state.route !== "map") {
+    try { document.getElementById("researcher-compare-overlay").style.display = "none"; } catch(e) {}
     resetGenOverlay();
     try { document.getElementById("agent-sidebar").classList.remove("open"); } catch(e) {}
     try { document.getElementById("mode-toggle").style.display = "none"; } catch(e) {}
@@ -909,17 +1136,13 @@ function renderPage() {
 
   // Topbar user info
   const topbar = document.getElementById("topbar");
+  const userDisplay = document.getElementById("user-display");
   const communityBtn = document.getElementById("community-nav-btn");
-  if (communityBtn && state.loggedIn) {
-    communityBtn.textContent = "👤 " + state.username + " | 社区";
+  if (userDisplay && state.loggedIn) {
+    userDisplay.textContent = "👤 " + state.username;
   }
-  const homeBtn = topbar.querySelector(".topbar-btn");
-  if (homeBtn && state.route === "welcome" && state.loggedIn) {
-    homeBtn.textContent = "退出登录";
-    homeBtn.onclick = logout;
-  } else if (homeBtn && state.route !== "welcome") {
-    homeBtn.textContent = "🏠 首页";
-    homeBtn.onclick = () => navigate("welcome");
+  if (communityBtn) {
+    communityBtn.textContent = "社区";
   }
 
   // Welcome text
@@ -1070,14 +1293,23 @@ function setMode(mode) {
     // Hide map controls and minimap in design mode
     document.getElementById("pano-controls").classList.remove("show");
     document.getElementById("minimap").classList.remove("show");
+    // Hide pano-close-btn when agent sidebar is open to avoid overlap
+    document.getElementById("pano-close-btn").classList.remove("show");
     try { clearNavSprites(); } catch(e) {}
-    startAgent();
+    // 普通用户设计入口：文字/语音输入 + 原固定卡片入口，不允许串到研究员流程
+    state.researcherMode = false;
+    state.researcherSubMode = null;
+    state.designFlowMode = null;
+    state.agentSessionId = null;
+    showNormalDesignEntry();
   } else {
     document.getElementById("agent-sidebar").classList.remove("open");
     // Show controls back in explore mode if pano is open
     if (state.currentPoint) {
       document.getElementById("pano-controls").classList.add("show");
       document.getElementById("minimap").classList.add("show");
+      // Show pano-close-btn when returning to explore mode
+      document.getElementById("pano-close-btn").classList.add("show");
     }
   }
 }
@@ -1146,7 +1378,7 @@ function compilePrompt(selections) {
     const prefixes = {style:"Apply",color:"Use",elements:"Feature",atmosphere:"Create a"};
     parts.push(`${prefixes[cat]} ${opt.prompt}.`);
   });
-  parts.push("Preserve the 360-degree equirectangular projection format. Maintain the original scene layout and perspective.");
+  parts.push("Preserve the 360-degree equirectangular projection format.");
   return parts.join(" ");
 }
 
@@ -1171,16 +1403,16 @@ function showGenOverlay() {
 function safeSet(elId, prop, val) { try { document.getElementById(elId)[prop] = val; } catch(e) {} }
 function safeStyle(elId, prop, val) { try { document.getElementById(elId).style[prop] = val; } catch(e) {} }
 
-async function startAgent() {
+async function startAgent(flowMode) {
   state.agentSessionId = null;
   state.genResult = null;
-  state.genProjectId = null;
+  if (state.designFlowMode !== "researcher_agent") state.genProjectId = null;
+  state.designFlowMode = flowMode || "guided"; // 默认为引导模式
   resetGenOverlay();
   safeStyle("gen-result-actions", "display", "none");
   safeSet("agent-chat", "innerHTML", "");
   safeSet("agent-options", "innerHTML", "");
   safeStyle("agent-confirm", "display", "none");
-  safeStyle("agent-input-row", "display", "none");
 
   // Stop any background project polling timers
   Object.keys(state.activeProjects).forEach(pid => {
@@ -1192,7 +1424,13 @@ async function startAgent() {
     } catch(e) {}
   });
 
-  // Try LLM agent first
+  // 自由输入模式：不调用LLM，直接显示输入界面
+  if (state.designFlowMode === "free") {
+    showFreeInputUI();
+    return;
+  }
+
+  // 引导模式：调用LLM
   if (state.useLLM) {
     try {
       var chat = document.getElementById("agent-chat");
@@ -1218,6 +1456,49 @@ async function startAgent() {
   }
 }
 
+// 新增：GitHub标准4轮固定选择流程
+function startAgent4Round() {
+  var isResearcherAgentFlow = state.researcherSubMode === "agent" || state.designFlowMode === "researcher_agent";
+  state.designFlowMode = isResearcherAgentFlow ? "researcher_agent" : "4round";
+  state.agentSessionId = null;
+  state.genResult = null;
+  if (!isResearcherAgentFlow) state.genProjectId = null;
+
+  // 重置所有选择
+  state.designSelections = { style:null, color:null, elements:null, atmosphere:null };
+  state.designRound = 1;
+
+  resetGenOverlay();
+  safeStyle("gen-result-actions", "display", "none");
+
+  // 清空并初始化聊天区域
+  const chat = document.getElementById("agent-chat");
+  if (chat) {
+    chat.innerHTML = `<div class="chat-msg agent">
+      <div style="font-size:14px;color:var(--text2);margin-bottom:8px;">
+        ${state.language === "en" ? "Let's redesign this scene together! I'll guide you through 4 steps:" : "让我们一起重新设计这个场景！我将分4步引导你："}
+      </div>
+      <div style="font-size:12px;color:rgba(255,255,255,.5);">
+        1️⃣ ${state.language === "en" ? "Style" : "风格"} → 2️⃣ ${state.language === "en" ? "Color" : "色调"} → 3️⃣ ${state.language === "en" ? "Elements" : "元素"} → 4️⃣ ${state.language === "en" ? "Atmosphere" : "氛围"}
+      </div>
+    </div>`;
+  }
+
+  // 隐藏输入框和确认按钮
+  safeStyle("agent-input-row", "display", "none");
+  safeSet("agent-bottom", "innerHTML", '<div id="agent-options"></div><div id="agent-confirm" style="display:none;flex-direction:column;gap:8px;"><button class="btn btn-primary btn-sm" onclick="agentConfirm()">确认并生成</button><button class="btn btn-outline btn-sm" onclick="agentRevise()">继续修改</button></div><div id="agent-input-row" style="display:none;gap:8px;"><input type="text" id="agent-input" placeholder="输入你的想法..." onkeydown="if(event.key===\'Enter\') agentSendInput()" style="flex:1;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:10px 14px;color:#fff;font-size:14px;font-family:inherit;outline:none;"><button id="voice-btn" title="语音输入" onclick="toggleVoiceInput()" style="display:none;">🎤</button><button class="btn btn-primary btn-sm" onclick="agentSendInput()">发送</button></div><button id="agent-generate-btn" class="btn btn-primary btn-sm" onclick="generateFrom4Round()" style="display:none;">生成设计</button>');
+  safeStyle("agent-bottom", "display", "flex");
+  safeStyle("agent-input-row", "display", "none");
+  safeStyle("agent-confirm", "display", "none");
+
+  // 渲染第1轮选择界面
+  renderRound();
+
+  // 确保生成按钮初始状态为禁用
+  const genBtn = document.getElementById("agent-generate-btn");
+  if (genBtn) genBtn.disabled = true;
+}
+
 function startAgentFallback() {
   state.designSelections = { style:null, color:null, elements:null, atmosphere:null };
   state.designRound = 1;
@@ -1229,6 +1510,201 @@ function startAgentFallback() {
     chat.innerHTML = `<div class="chat-msg agent">AI 设计助手暂不可用（LLM 未配置或连接失败）。<br><br>请检查 .env 中的 LLM_API_KEY 等配置。</div>`;
   }
   try { renderRound(); } catch(e) { console.warn("Fallback renderRound failed:", e); }
+}
+
+function showNormalDesignEntry() {
+  var chat = document.getElementById("agent-chat");
+  var bottom = document.getElementById("agent-bottom");
+  var header = document.querySelector("#agent-header h3");
+  var isEn = state.language === "en";
+  if (header) header.textContent = "🤖 " + t("agent_title");
+  if (chat) {
+    chat.innerHTML = '<div class="researcher-entry-panel">' +
+      '<h4>' + (isEn ? 'Choose design input' : '选择设计方式') + '</h4>' +
+      '<button class="researcher-entry-btn" onclick="startNormalFreeInput()">' +
+        '🎤 ' + (isEn ? 'Text / Voice Input' : '文字 / 语音输入') +
+        '<div class="sub">' + (isEn ? 'Describe your idea directly, then generate with the selected panorama' : '直接输入或语音描述想法，结合当前全景图生成') + '</div>' +
+      '</button>' +
+      '<button class="researcher-entry-btn" onclick="startNormalCardInput()">' +
+        '🃏 ' + (isEn ? 'Original Card Guidance' : '原卡片引导') +
+        '<div class="sub">' + (isEn ? 'Use the original four fixed card choices' : '使用以前的四轮固定卡片选择') + '</div>' +
+      '</button>' +
+    '</div>';
+  }
+  if (bottom) bottom.style.display = "none";
+}
+
+function startNormalFreeInput() {
+  state.researcherMode = false;
+  state.researcherSubMode = null;
+  state.designFlowMode = "free";
+  state.agentSessionId = null;
+  var bottom = document.getElementById("agent-bottom");
+  if (bottom) {
+    bottom.style.display = "flex";
+    bottom.innerHTML = '<div id="agent-options"></div><div id="agent-confirm" style="display:none;"></div><div id="agent-input-row" style="display:flex;gap:8px;"><input type="text" id="agent-input" placeholder="输入你的想法..." onkeydown="if(event.key===\'Enter\') submitNormalTextGeneration()" style="flex:1;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);border-radius:8px;padding:10px 14px;color:#fff;font-size:14px;font-family:inherit;outline:none;"><button id="voice-btn" title="语音输入" onclick="toggleVoiceInput()">🎤</button><button class="btn btn-primary btn-sm" onclick="submitNormalTextGeneration()">生成</button></div><button id="agent-generate-btn" class="btn btn-primary btn-sm" onclick="generateFrom4Round()" style="display:none;">生成设计</button>';
+  }
+  showFreeInputUI();
+}
+
+function startNormalCardInput() {
+  state.researcherMode = false;
+  state.researcherSubMode = null;
+  state.designFlowMode = null;
+  state.agentSessionId = null;
+  startAgent4Round();
+}
+
+function submitNormalTextGeneration() {
+  var input = document.getElementById("agent-input");
+  var msg = input ? input.value.trim() : "";
+  if (!msg) { alert(state.language === "en" ? "Please enter your idea" : "请先输入你的想法"); return; }
+  state.compiledPrompt = msg;
+  state.systemPrompt = msg;
+  state.designSummary = "";
+  startGenerationWithPrompt(msg);
+}
+window.showNormalDesignEntry = showNormalDesignEntry;
+window.startNormalFreeInput = startNormalFreeInput;
+window.startNormalCardInput = startNormalCardInput;
+window.submitNormalTextGeneration = submitNormalTextGeneration;
+
+// 自由输入模式：显示用户输入界面
+function showFreeInputUI() {
+  state.designSelections = { style:null, color:null, elements:null, atmosphere:null };
+  state.designRound = 1;
+  const chat = document.getElementById("agent-chat");
+  if (chat) {
+    const isEn = state.language === "en";
+    chat.innerHTML = `<div class="chat-msg agent">
+      <div style="font-size:14px;color:var(--text2);margin-bottom:12px;">
+        ${isEn ? "Please share your ideas for redesigning this space:" : "请分享你对这个空间的修改建议："}
+      </div>
+      <div style="font-size:12px;color:rgba(255,255,255,.5);margin-bottom:8px;">
+        ${isEn ? "You can use voice input or type your ideas below" : "你可以使用语音输入或文字输入"}
+      </div>
+    </div>`;
+  }
+  safeStyle("agent-input-row", "display", "flex");
+  safeSet("agent-bottom", "innerHTML", `
+    <button class="gen-btn gen-cancel-btn" onclick="submitFreeInput()" style="width:100%;">
+      ${state.language === "en" ? "Start AI Guided Design →" : "开始AI引导设计 →"}
+    </button>
+  `);
+}
+
+// 提交用户自由输入
+async function submitFreeInput() {
+  const inputEl = document.getElementById("agent-input");
+  const message = inputEl ? inputEl.value.trim() : "";
+  if (!message) {
+    alert(state.language === "en" ? "Please enter your ideas first" : "请先输入你的想法");
+    return;
+  }
+
+  state.userFreeInput = message;
+  // 添加用户消息到聊天界面
+  renderPlayerMessage(message);
+
+  // 切换到AI引导模式
+  state.designFlowMode = "guided";
+  const chat = document.getElementById("agent-chat");
+  chat.innerHTML += `<div class="chat-msg agent">
+    <div style="font-size:12px;color:rgba(255,255,255,.5);">
+      ${state.language === "en" ? "Your ideas have been recorded. AI is analyzing the panorama..." : "你的想法已记录。AI正在分析全景图..."}
+    </div>
+  </div>`;
+
+  // 启动AI引导
+  await startAgent("guided");
+}
+
+// 切换方案显示（左右切换按钮）
+function switchPlan(direction) {
+  if (!state.planAUrl || !state.planBUrl) {
+    alert(state.language === "en" ? "Both plans are not ready yet" : "两个方案还未生成完成");
+    return;
+  }
+
+  if (direction === "prev") {
+    state.currentPlanView = "plan_a";
+  } else if (direction === "next") {
+    state.currentPlanView = "plan_b";
+  }
+
+  // 切换全景图
+  const url = state.currentPlanView === "plan_a" ? state.planAUrl : state.planBUrl;
+  if (url && state.currentPoint) {
+    loadPanorama(url);
+  }
+
+  // 更新标签
+  const labelEl = document.getElementById("current-plan-label");
+  if (labelEl) {
+    const isEn = state.language === "en";
+    labelEl.textContent = isEn ? `Current: Plan ${state.currentPlanView === "plan_a" ? "A" : "B"}` : `当前: 方案${state.currentPlanView === "plan_a" ? "A" : "B"}`;
+  }
+}
+
+// 处理方案选择
+function handlePlanChoice(choice) {
+  state.planChoice = choice;
+  const isEn = state.language === "en";
+
+  let message = "";
+  if (choice === "plan_a") {
+    message = isEn ? "You selected Plan A" : "你选择了方案A";
+  } else if (choice === "plan_b") {
+    message = isEn ? "You selected Plan B" : "你选择了方案B";
+  } else if (choice === "both") {
+    message = isEn ? "You liked both plans! We'll remember this." : "你喜欢两个方案！我们会记录这个偏好。";
+  } else if (choice === "neither") {
+    message = isEn ? "You didn't like either plan. Thanks for your feedback!" : "你对两个方案都不满意。感谢你的反馈！";
+  }
+
+  alert(message);
+
+  // 如果选择了具体方案，显示该方案的操作按钮
+  if (choice === "plan_a" || choice === "plan_b") {
+    // 这里可以添加后续操作，比如分享到社区
+    console.log("User selected:", choice, "- can add more actions here");
+  }
+}
+
+// 投票功能（前端按钮，数据待后端接入）
+async function voteForPlan(postId, plan) {
+  // 本地缓存投票状态
+  if (!state.communityVotes[postId]) {
+    state.communityVotes[postId] = {};
+  }
+
+  // 检查是否已投票
+  if (state.communityVotes[postId][plan]) {
+    alert(state.language === "en" ? "You have already voted for this plan" : "你已经投过票了");
+    return;
+  }
+
+  // 调用后端API（待实现）
+  try {
+    var resp = await fetch(`/api/community/posts/${postId}/vote`, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({plan: plan})
+    });
+
+    if (resp.ok) {
+      // 本地记录投票状态
+      state.communityVotes[postId][plan] = true;
+      // 更新UI按钮状态
+      renderCommunity();
+      alert(state.language === "en" ? "Vote recorded!" : "投票成功！");
+    }
+  } catch(e) {
+    console.error("Vote failed:", e);
+    // 即使后端失败，也在本地记录（前端演示用）
+    state.communityVotes[postId][plan] = true;
+    alert(state.language === "en" ? "Vote recorded (local only)" : "投票已记录（仅本地）");
+  }
 }
 
 // Helper for async LLM calls that require polling
@@ -1320,6 +1796,22 @@ function showAgentThinking() {
   };
 }
 
+function parseResearcherCardOption(opt, idx) {
+  var text = String(opt || "").trim();
+  var icons = ["🌿","🏛️","💧","☀️","🪑","🌸","🧭","✨","🌳","🧱"];
+  var iconMatch = text.match(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF]/);
+  var icon = iconMatch ? iconMatch[0] : icons[idx % icons.length];
+  var clean = text.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF]/g, " ")
+    .replace(/^[A-Ea-e][\).、:\-\s]+/, " ")
+    .replace(/[：:|｜].*$/, " ")
+    .trim();
+  var english = clean.match(/[A-Za-z][A-Za-z\-]{2,}/g);
+  var word = english && english.length ? english[0] : ["Garden","Shade","Water","Light","Seat"][idx % 5];
+  var cn = clean.replace(/[A-Za-z][A-Za-z\-]{2,}/g, " ").replace(/^[：:、\-\s]+/, "").trim();
+  if (!cn) cn = text.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\u2600-\u27BF]/g, " ").replace(/[A-Za-z][A-Za-z\-]{2,}/g, " ").replace(/^[：:、\-\s]+/, "").trim();
+  return { icon: icon, word: word.toUpperCase(), cn: cn || word };
+}
+
 function updateAgentPhase(phase, options) {
   state.agentPhase = phase;
   const confirmDiv = document.getElementById("agent-confirm");
@@ -1330,10 +1822,27 @@ function updateAgentPhase(phase, options) {
   optsDiv.innerHTML = "";
   if (options && options.length > 0) {
     var skipSet = {"确认并生成":1, "继续修改":1, "Confirm & Generate":1, "Continue Editing":1};
-    options.forEach(function(opt) {
+    var roundNote = document.createElement("div");
+    var totalRounds = state.designFlowMode === "researcher_agent" ? 4 : 3;
+    roundNote.style.cssText = "font-size:12px;color:rgba(255,255,255,.55);margin:2px 0 6px;";
+    roundNote.textContent = (state.language === "en" ? "Round " : "第") + (state.agentRound || 1) + (state.language === "en" ? " / " : "轮 / 共") + totalRounds + (state.language === "en" ? "" : "轮");
+    optsDiv.appendChild(roundNote);
+    if (state.designFlowMode === "researcher_agent") {
+      optsDiv.classList.add("researcher-card-grid");
+    } else {
+      optsDiv.classList.remove("researcher-card-grid");
+    }
+    options.forEach(function(opt, idx) {
       if (skipSet[opt]) return;
       var btn = document.createElement("button");
-      btn.textContent = opt;
+      if (state.designFlowMode === "researcher_agent") {
+        var parsed = parseResearcherCardOption(opt, idx);
+        btn.className = "researcher-option-card";
+        btn.innerHTML = '<div class="ro-icon">' + escapeHtml(parsed.icon) + '</div><div><div class="ro-letter">' + escapeHtml(parsed.word) + '</div><div style="font-size:13px;color:var(--text);margin-top:4px;">' + escapeHtml(parsed.cn) + '</div></div>';
+        btn.title = opt;
+      } else {
+        btn.textContent = opt;
+      }
       btn.onclick = function() { handleAgentOption(opt); };
       optsDiv.appendChild(btn);
     });
@@ -1342,30 +1851,55 @@ function updateAgentPhase(phase, options) {
   var isEn = state.language === "en";
   confirmDiv.style.display = "none";
 
-  // Always show text input for free-text interaction
-  inputRow.style.display = "flex";
-  var inp = inputRow.querySelector("input");
-  if (phase === "confirming") {
-    inp.placeholder = isEn ? "Enter your revision ideas..." : "输入你的修改想法...";
-    // Localize confirm/revise button text
-    try {
-      confirmDiv.querySelector(".btn-primary").textContent = isEn ? "Confirm & Generate" : "确认并生成";
-      confirmDiv.querySelector(".btn-outline").textContent = isEn ? "Continue Editing" : "继续修改";
-    } catch(e) {}
-    confirmDiv.style.display = "flex";
+  // 在引导模式下禁用输入框
+  if (state.designFlowMode === "guided" || state.designFlowMode === "researcher_agent") {
+    inputRow.style.display = "none";
+    // 隐藏语音按钮
+    const voiceBtn = document.getElementById("voice-input-btn");
+    if (voiceBtn) voiceBtn.style.display = "none";
   } else {
-    inp.placeholder = isEn ? "Type your design idea..." : "输入你的设计想法...";
+    // 自由模式或其他模式：显示输入框
+    inputRow.style.display = "flex";
+    var inp = inputRow.querySelector("input");
+    if (phase === "confirming") {
+      inp.placeholder = isEn ? "Enter your revision ideas..." : "输入你的修改想法...";
+      // Localize confirm/revise button text
+      try {
+        confirmDiv.querySelector(".btn-primary").textContent = isEn ? "Confirm & Generate" : "确认并生成";
+        confirmDiv.querySelector(".btn-outline").textContent = isEn ? "Continue Editing" : "继续修改";
+      } catch(e) {}
+      confirmDiv.style.display = "flex";
+    } else {
+      inp.placeholder = isEn ? "Type your design idea..." : "输入你的设计想法...";
+    }
   }
 }
 
 async function handleAgentOption(text) {
-  renderPlayerMessage(text);
-  document.getElementById("agent-options").innerHTML = "";
+  var isResearcherAgent = state.designFlowMode === "researcher_agent";
+  if (!isResearcherAgent) renderPlayerMessage(text);
+  var opts = document.getElementById("agent-options");
+  if (opts) opts.innerHTML = "";
   var done = showAgentThinking();
   try {
     const data = await callAgent("reply", text);
     state.agentRound = data.round;
-    done(data.agent_text);
+    if (isResearcherAgent) {
+      if (!state.researcherAgentSelections) state.researcherAgentSelections = [];
+      state.researcherAgentSelections.push(text);
+    }
+    if (isResearcherAgent) {
+      done(data.auto_generate ? "四轮选择完成，正在提交方案B生成任务..." : (data.agent_text || "请继续选择下一轮卡片。"));
+    } else {
+      done(data.agent_text);
+    }
+    if (data.auto_generate && data.final_prompt) {
+      state.compiledPrompt = data.final_prompt;
+      state.systemPrompt = data.final_prompt;
+      state.designSummary = data.design_summary || "";
+      startGenerationWithPrompt(data.final_prompt);
+      return;
+    }
     updateAgentPhase(data.phase, data.options);
   } catch(e) { done("❌ Agent error: "+e.message); }
 }
@@ -1509,6 +2043,21 @@ window.agentSendInput = agentSendInput;
   window.toggleVoiceInput = window.toggleVoiceInput;
 })();
 
+function getSelectedPointForGeneration() {
+  return state.selectedPoint || state.currentPoint;
+}
+
+function appendSelectedPointToForm(formData) {
+  var p = getSelectedPointForGeneration();
+  if (!p || !p.image_url) return false;
+  formData.append("point_id", p.id || "");
+  formData.append("point_lat", String(p.lat || ""));
+  formData.append("point_lon", String(p.lon || ""));
+  formData.append("panorama_url", p.image_url || "");
+  formData.append("panorama_file_url", p.image_url || "");
+  return true;
+}
+
 function startGenerationWithPrompt(prompt) {
   state.compiledPrompt = prompt;
   state.systemPrompt = prompt;
@@ -1520,16 +2069,25 @@ function startGenerationWithPrompt(prompt) {
 function renderRound() {
   const r = state.designRound - 1;
   const genBtn = document.getElementById("agent-generate-btn");
+  const roundHeader = document.getElementById("agent-round-header");
+
   if (r >= 4) {
     if (genBtn) genBtn.disabled = false;
+    if (roundHeader) roundHeader.style.display = "none";
     return;
   }
+
   const cat = ROUNDS[r];
   const labelEl = document.getElementById("agent-round-label");
-  if (labelEl) labelEl.textContent = t("agent_round",{r:state.designRound});
   const titleEl = document.getElementById("agent-round-title");
-  if (titleEl) titleEl.textContent = getRoundName(r);
   const grid = document.getElementById("agent-options");
+
+  // 显示轮次标题
+  if (roundHeader) roundHeader.style.display = "block";
+
+  if (labelEl) labelEl.textContent = t("agent_round",{r:state.designRound});
+  if (titleEl) titleEl.textContent = getRoundName(r);
+
   if (!grid) return;
   grid.innerHTML = "";
   OPTIONS[cat].forEach(opt => {
@@ -1540,11 +2098,13 @@ function renderRound() {
     card.onclick = ()=>selectOption(cat, opt.id);
     grid.appendChild(card);
   });
+
+  // 隐藏生成按钮（如果存在）
+  if (genBtn) genBtn.style.display = "none";
 }
 
 function selectOption(cat, optId) {
   state.designSelections[cat] = optId;
-  if (state.designRound < 4) state.designRound++;
   const prompt = compilePrompt(state.designSelections);
   state.compiledPrompt = prompt;
   state.systemPrompt = prompt;
@@ -1552,14 +2112,40 @@ function selectOption(cat, optId) {
   if (promptEl) promptEl.textContent = prompt;
   const sysInput = document.getElementById("system-prompt-input");
   if (sysInput) sysInput.value = prompt;
-  renderRound();
-  if (state.designRound >= 4) {
-    // All rounds complete — re-render round 4 with selection highlighted
-    state.designRound = 4;
+
+  const isFinalRound = state.designRound >= 4;
+  if (!isFinalRound) {
+    state.designRound++;
     renderRound();
-    const genBtn = document.getElementById("agent-generate-btn");
-    if (genBtn) genBtn.disabled = false;
+    return;
   }
+
+  // 第4轮选择完成：保留氛围卡片高亮，同时显示生成按钮
+  renderRound();
+  const genBtn = document.getElementById("agent-generate-btn");
+  if (genBtn) {
+    genBtn.style.display = "block";
+    genBtn.disabled = false;
+  }
+}
+
+// 4轮选择完成后的生成函数
+function generateFrom4Round() {
+  const prompt = state.compiledPrompt || compilePrompt(state.designSelections);
+  if (!prompt) {
+    alert(state.language === "en" ? "Please complete all 4 selections first" : "请先完成全部4轮选择");
+    return;
+  }
+
+  state.compiledPrompt = prompt;
+  state.systemPrompt = prompt;
+
+  // 隐藏生成按钮
+  const genBtn = document.getElementById("agent-generate-btn");
+  if (genBtn) genBtn.style.display = "none";
+
+  // 开始生成
+  startGeneration();
 }
 
 // ═══════════════════════════════════════
@@ -1580,16 +2166,13 @@ async function startGeneration() {
   const formData = new FormData();
   formData.append("prompt", sysPrompt);
   formData.append("size", "auto");
-  if (state.currentPoint) {
-    formData.append("point_id", state.currentPoint.id||"");
-    formData.append("point_lat", String(state.currentPoint.lat||""));
-    formData.append("point_lon", String(state.currentPoint.lon||""));
-    formData.append("panorama_url", state.currentPoint.image_url||"");
-    try {
-      formData.append("panorama_file_url", state.currentPoint.image_url);
-    } catch(e) { console.warn("Could not attach panorama image:", e); }
+  if (!appendSelectedPointToForm(formData)) {
+    resetGenOverlay();
+    alert("请先从地图点击并进入一个全景图，再生成设计。");
+    return;
   }
   formData.append("design_summary", state.designSummary||"");
+  if (state.researcherMode || state.designFlowMode === "researcher_agent") formData.append("plan_role", "plan_b");
 
   try {
     const resp = await fetch("/api/projects", { method:"POST", body:formData });
@@ -1598,10 +2181,19 @@ async function startGeneration() {
 
     state.activeProjects[project.id] = project;
     state.genProjectId = project.id;
-    startProjectPolling(project.id);
+    if (state.researcherMode) {
+      startProjectPollingWithResearcherShare(project.id, "plan_b");
+    } else {
+      startProjectPolling(project.id);
+    }
 
     // Hide spinner, show completion or survey
     try { document.querySelector("#gen-overlay .gen-ring").style.display = "none"; } catch(e) {}
+
+    if (state.researcherMode) {
+      showResearcherGenCompletion();
+      return;
+    }
 
     // Check if user needs to complete survey (first generation only)
     var needsSurvey = await checkAndShowSurvey();
@@ -1700,6 +2292,12 @@ function skipSurvey() {
 //  Researcher Mode Functions
 // ═══════════════════════════════════════
 
+function escapeHtml(s) {
+  return String(s || "").replace(/[&<>"]/g, function(ch) {
+    return {"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;"}[ch];
+  });
+}
+
 async function renderResearcherGallery(page) {
   if (page) state.researcherPage = page;
   var grid = document.getElementById("researcher-grid");
@@ -1716,18 +2314,25 @@ async function renderResearcherGallery(page) {
   } else {
     grid.innerHTML = state.researcherPosts.map(function(p) {
       var beforeSrc = p.original_pano || "";
-      var afterSrc = p.image_url || "";
-      var beforeThumb = (beforeSrc.startsWith("http")) ? beforeSrc : ("/thumb" + beforeSrc);
-      var afterThumb = (afterSrc.startsWith("http")) ? afterSrc : ("/thumb" + afterSrc);
+      var planA = p.plan_a_url || "";
+      var planB = p.plan_b_url || "";
+      var afterSrc = planB || planA || p.image_url || "";
+      var beforeThumb = beforeSrc ? ((beforeSrc.startsWith("http")) ? beforeSrc : ("/thumb" + beforeSrc)) : "";
+      var afterThumb = afterSrc ? ((afterSrc.startsWith("http")) ? afterSrc : ("/thumb" + afterSrc)) : "";
+      var delBtn = state.isResearcher ? '<button onclick="event.stopPropagation();deleteResearcherPost(\'' + p.id + '\')" style="position:absolute;top:8px;right:8px;width:28px;height:28px;border-radius:50%;border:2px solid #fff;background:rgba(239,68,68,.9);color:#fff;cursor:pointer;font-size:16px;line-height:1;z-index:5;">×</button>' : '';
       var entryLabel = (p.source === "researcher_agent") ? "Agent引导" : "语音文本";
-      return '<div class="researcher-card">' +
+      return '<div class="researcher-card" style="position:relative;">' + delBtn +
         '<div class="rc-images">' +
           '<div class="rc-img-wrap"><span class="rc-label">原场景</span><img src="' + beforeThumb + '" loading="lazy" onerror="this.src=\'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22200%22 height=%22160%22><rect fill=%22%23333%22 width=%22200%22 height=%22160%22/><text fill=%22%23666%22 x=%22100%22 y=%2280%22 text-anchor=%22middle%22 font-size=%2212%22>No Image</text></svg>\'"></div>' +
-          '<div class="rc-img-wrap"><span class="rc-label">生成结果</span><img src="' + afterThumb + '" loading="lazy" onerror="this.src=\'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22200%22 height=%22160%22><rect fill=%22%23333%22 width=%22200%22 height=%22160%22/><text fill=%22%23666%22 x=%22100%22 y=%2280%22 text-anchor=%22middle%22 font-size=%2212%22>No Image</text></svg>\'"></div>' +
+          '<div class="rc-img-wrap"><span class="rc-label">方案A/B</span><img src="' + afterThumb + '" loading="lazy" onerror="this.src=\'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22200%22 height=%22160%22><rect fill=%22%23333%22 width=%22200%22 height=%22160%22/><text fill=%22%23666%22 x=%22100%22 y=%2280%22 text-anchor=%22middle%22 font-size=%2212%22>No Image</text></svg>\'"></div>' +
         '</div>' +
         '<div class="rc-body">' +
-          '<div class="rc-prompt">' + (p.prompt || "").replace(/</g,"&lt;") + '</div>' +
+          '<div class="rc-prompt">' + escapeHtml(p.prompt || "") + '</div>' +
           '<div class="rc-meta"><span class="rc-author">' + (p.author || "anonymous") + '</span><span class="rc-entry-type">' + entryLabel + '</span></div>' +
+          '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">' +
+            '<button class="btn btn-outline btn-sm" onclick="openResearcherCompare(\'' + p.id + '\')">查看原图/生成图</button>' +
+            '<button class="btn btn-outline btn-sm" onclick="runResearcherCarbonEval(\'' + p.id + '\')">减碳评估</button>' +
+          '</div>' +
         '</div>' +
       '</div>';
     }).join("");
@@ -1749,8 +2354,149 @@ async function renderResearcherGallery(page) {
   try { document.getElementById("researcher-pagination").innerHTML = pgHTML; } catch(e) {}
 }
 
+function findResearcherPost(postId) {
+  return (state.researcherPosts || []).find(function(p) { return String(p.id) === String(postId); });
+}
+
+function openResearcherCompare(postId) {
+  var p = findResearcherPost(postId);
+  if (!p) return;
+  var beforeSrc = p.original_pano || "";
+  var planA = p.plan_a_url || "";
+  var planB = p.plan_b_url || p.image_url || "";
+  document.getElementById("researcher-compare-title").textContent = "研究员作品对比 - " + (p.point_id || p.id || "");
+  document.getElementById("researcher-before-img").src = beforeSrc;
+  document.getElementById("researcher-plan-a-img").src = planA;
+  document.getElementById("researcher-plan-b-img").src = planB;
+  state.researcherCompareCurrent = { before: beforeSrc, planA: planA, planB: planB, postId: p.id, pointId: p.point_id || p.id };
+  var panel = document.getElementById("researcher-carbon-panel");
+  panel.style.display = "none";
+  panel.innerHTML = "";
+  document.getElementById("researcher-compare-overlay").style.display = "flex";
+}
+window.openResearcherCompare = openResearcherCompare;
+
+function openResearcherGalleryPano(which) {
+  var cur = state.researcherCompareCurrent || {};
+  var url = which === "plan_a" ? cur.planA : (which === "plan_b" ? cur.planB : cur.before);
+  if (!url) { alert("图片地址不存在"); return; }
+  var label = (which === "after" ? "生成后" : "原图") + " - " + (cur.pointId || "研究员作品");
+  document.getElementById("researcher-compare-overlay").style.display = "none";
+  state._returnToResearcherCompare = true;
+  state._prevResearcherModeForGalleryPano = state.researcherMode;
+  state.researcherMode = false;
+  state.mode = "explore";
+  openPano(url, label, 22.595, 113.965);
+}
+window.openResearcherGalleryPano = openResearcherGalleryPano;
+
+async function chooseResearcherPlan(choice) {
+  var cur = state.researcherCompareCurrent || {};
+  if (!cur.postId) return;
+  try {
+    var resp = await fetch("/api/community/posts/" + encodeURIComponent(cur.postId), {
+      method: "PUT",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({ plan_choice: choice })
+    });
+    var data = await resp.json();
+    if (!resp.ok || data.error) { alert(data.error || "保存失败"); return; }
+    alert("已记录选择：" + ({plan_a:"方案A", plan_b:"方案B", both:"都喜欢", neither:"都不喜欢"}[choice] || choice));
+    renderResearcherGallery();
+  } catch(e) { alert("保存失败：" + e.message); }
+}
+window.chooseResearcherPlan = chooseResearcherPlan;
+
+function closeResearcherCompare() {
+  document.getElementById("researcher-compare-overlay").style.display = "none";
+}
+window.closeResearcherCompare = closeResearcherCompare;
+
+async function deleteResearcherPost(postId) {
+  if (!confirm("确认删除该研究员作品？")) return;
+  try {
+    var resp = await fetch("/api/community/posts/" + encodeURIComponent(postId), { method: "DELETE" });
+    var data = await resp.json();
+    if (!resp.ok || data.error) { alert(data.error || "删除失败"); return; }
+    renderResearcherGallery();
+  } catch(e) {
+    alert("删除失败：" + e.message);
+  }
+}
+window.deleteResearcherPost = deleteResearcherPost;
+
+async function runResearcherCarbonEval(postId) {
+  var p = findResearcherPost(postId);
+  if (!p) return;
+  openResearcherCompare(postId);
+  var panel = document.getElementById("researcher-carbon-panel");
+  panel.style.display = "block";
+  panel.innerHTML = '<div style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:14px;color:var(--text2);">减碳评估分析中：原图 vs 方案A，原图 vs 方案B...</div>';
+  try {
+    var before = p.original_pano || "";
+    var planA = p.plan_a_url || p.image_url || "";
+    var planB = p.plan_b_url || "";
+    var results = [];
+    if (planA) results.push({title:"原图 vs 方案A", result: await requestCarbonComparison(before, planA, p.prompt || "")});
+    if (planB) results.push({title:"原图 vs 方案B", result: await requestCarbonComparison(before, planB, p.prompt || "")});
+    panel.innerHTML = "";
+    results.forEach(function(item, idx) { renderResearcherCarbonResult(item.title, item.result || {}, idx > 0); });
+  } catch(e) {
+    panel.innerHTML = '<div style="background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.3);border-radius:12px;padding:14px;color:#fecaca;">减碳评估失败：' + escapeHtml(e.message) + '</div>';
+  }
+}
+window.runResearcherCarbonEval = runResearcherCarbonEval;
+
+async function requestCarbonComparison(beforeUrl, afterUrl, prompt) {
+  var startResp = await fetch("/api/carbon/compare", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({
+      before_image_url: beforeUrl,
+      after_image_url: afterUrl,
+      design_prompt: prompt,
+      lang: state.language || "cn"
+    })
+  });
+  var startData = await startResp.json();
+  if (!startResp.ok) throw new Error(startData.error || "评估提交失败");
+  var taskId = startData.async_task_id;
+  for (var i = 0; i < 90; i++) {
+    await new Promise(function(r) { setTimeout(r, 2000); });
+    var pollResp = await fetch("/api/carbon/compare/" + encodeURIComponent(taskId));
+    var pollData = await pollResp.json();
+    if (!pollResp.ok) throw new Error(pollData.error || "评估失败");
+    if (pollData.status === "completed") return pollData.result || {};
+    if (pollData.status === "failed") throw new Error(pollData.error || "评估失败");
+  }
+  throw new Error("评估超时，请稍后再试");
+}
+
+function renderResearcherCarbonResult(title, result, append) {
+  var panel = document.getElementById("researcher-carbon-panel");
+  var dims = result.dimensions || [];
+  var changes = result.key_changes || [];
+  var html = '<div style="background:rgba(34,197,94,.08);border:1px solid rgba(34,197,94,.25);border-radius:12px;padding:14px;display:grid;gap:10px;margin-top:10px;">' +
+    '<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">' +
+      '<strong style="color:#bbf7d0;font-size:15px;">' + escapeHtml(title || "减碳评估结果") + '</strong>' +
+      '<span style="color:var(--text2);">生态改善评分：' + escapeHtml(result.eco_improvement_score ?? "-") + '</span>' +
+      '<span style="color:var(--text2);">预计减碳：' + escapeHtml(result.estimated_carbon_reduction_percent ?? "-") + '%</span>' +
+      '<span style="color:var(--text2);">年CO₂减少：' + escapeHtml(result.estimated_annual_co2_reduction_kg ?? "-") + ' kg</span>' +
+    '</div>' +
+    '<div style="color:var(--text2);font-size:13px;line-height:1.6;">' + escapeHtml(result.summary || result.explanation || "暂无总结") + '</div>' +
+    (changes.length ? '<div style="color:var(--text2);font-size:13px;">关键变化：' + changes.map(escapeHtml).join('、') + '</div>' : '') +
+    (dims.length ? '<div style="color:var(--text2);font-size:13px;">维度：' + dims.map(function(d){ return escapeHtml(d.name || d.dimension || "") + ' ' + escapeHtml(d.score ?? ""); }).join('；') + '</div>' : '') +
+  '</div>';
+  if (append) panel.innerHTML += html; else panel.innerHTML = html;
+}
+
 function showResearcherEntryPanel() {
   state.researcherSubMode = null;
+  state.designFlowMode = null;
+  state.agentSessionId = null;
+  state.agentRound = 1;
+  state.agentPhase = null;
+  state.researcherAgentSelections = [];
   var chat = document.getElementById("agent-chat");
   var bottom = document.getElementById("agent-bottom");
   var header = document.querySelector("#agent-header h3");
@@ -1767,7 +2513,7 @@ function showResearcherEntryPanel() {
     '</button>' +
     '<button class="researcher-entry-btn" onclick="startResearcherAgent()">' +
       '🤖 Agent引导入口' +
-      '<div class="sub">AI助手小清引导你完成3轮设计对话</div>' +
+      '<div class="sub">AI分析当前全景图后生成四轮动态卡片</div>' +
     '</button>';
   chat.appendChild(div);
   bottom.style.display = "none";
@@ -1776,6 +2522,16 @@ function showResearcherEntryPanel() {
 
 function startResearcherDirect() {
   state.researcherSubMode = "direct";
+  state.designFlowMode = "researcher_direct";
+  state.researcherPlanAUrl = "";
+  state.researcherPlanBUrl = "";
+  state.researcherPlanAPrompt = "";
+  state.researcherPlanBPrompt = "";
+  state.researcherPlanATaskId = null;
+  state.researcherPlanBTaskId = null;
+  state.researcherAgentSelections = [];
+  state.agentSessionId = null;
+  state.genProjectId = null;
   var chat = document.getElementById("agent-chat");
   var bottom = document.getElementById("agent-bottom");
   var isEn = state.language === "en";
@@ -1797,9 +2553,37 @@ function startResearcherDirect() {
 
 function startResearcherAgent() {
   state.researcherSubMode = "agent";
+  state.designFlowMode = "researcher_agent";
+  state.researcherAgentSelections = [];
+  state.agentSessionId = null;
+  state.agentRound = 1;
+  state.agentPhase = "guiding";
   var header = document.querySelector("#agent-header h3");
-  if (header) header.textContent = "🤖 AI 设计助手";
-  startAgent();
+  if (header) header.textContent = "🤖 研究员 Agent 引导";
+  var chat = document.getElementById("agent-chat");
+  if (chat) chat.innerHTML = '<div class="agent-loading"><div class="agent-loading-spinner"></div><div class="agent-loading-text">AI 正在分析当前全景图<span class="agent-loading-dots"></span></div><div style="font-size:11px;color:rgba(255,255,255,.3);">将根据该场景生成四轮动态卡片</div></div>';
+  var bottom = document.getElementById("agent-bottom");
+  if (bottom) {
+    bottom.style.display = "flex";
+    bottom.innerHTML = '<div id="agent-options" class="researcher-card-grid"></div><div id="agent-confirm" style="display:none;"></div><div id="agent-input-row" style="display:none;"></div><button id="agent-generate-btn" class="btn btn-primary btn-sm" onclick="generateFrom4Round()" style="display:none;">生成设计</button>';
+  }
+  startResearcherDynamicAgent();
+}
+
+async function startResearcherDynamicAgent() {
+  try {
+    const data = await callAgent("start", "");
+    state.agentSessionId = data.session_id;
+    state.agentRound = data.round || 1;
+    state.agentPhase = data.phase || "guiding";
+    var chat = document.getElementById("agent-chat");
+    if (chat) chat.innerHTML = "";
+    renderAgentMessage(data.agent_text || "我已分析当前全景图，请选择第一轮卡片。");
+    updateAgentPhase(data.phase, data.options || []);
+  } catch(e) {
+    var chat = document.getElementById("agent-chat");
+    if (chat) chat.innerHTML = '<div class="chat-msg agent">AI 设计助手暂不可用：' + escapeHtml(e.message) + '</div>';
+  }
 }
 
 async function submitResearcherDirect() {
@@ -1822,14 +2606,13 @@ async function submitResearcherDirect() {
   var formData = new FormData();
   formData.append("prompt", prompt);
   formData.append("size", "auto");
-  if (state.currentPoint) {
-    formData.append("point_id", state.currentPoint.id || "");
-    formData.append("point_lat", String(state.currentPoint.lat || ""));
-    formData.append("point_lon", String(state.currentPoint.lon || ""));
-    formData.append("panorama_url", state.currentPoint.image_url || "");
-    try { formData.append("panorama_file_url", state.currentPoint.image_url); } catch(e) {}
+  if (!appendSelectedPointToForm(formData)) {
+    resetGenOverlay();
+    alert("请先从地图点击并进入一个全景图，再生成方案A。");
+    return;
   }
   formData.append("design_summary", "");
+  formData.append("plan_role", "plan_a");
 
   try {
     var resp = await fetch("/api/projects", { method: "POST", body: formData });
@@ -1838,9 +2621,13 @@ async function submitResearcherDirect() {
     state.activeProjects[project.id] = project;
     state.genProjectId = project.id;
     state._researcherDirectProjectId = project.id;
-    startProjectPollingWithResearcherShare(project.id);
-    try { document.querySelector("#gen-overlay .gen-ring").style.display = "none"; } catch(e) {}
-    showResearcherGenCompletion();
+    state.researcherPlanATaskId = project.id;
+    state.researcherPlanAPrompt = prompt;
+    var selected = getSelectedPointForGeneration();
+    state.researcherPlanOriginalPano = selected ? selected.image_url : "";
+    startProjectPollingWithResearcherShare(project.id, "plan_a");
+    resetGenOverlay();
+    startResearcherAgent();
   } catch(e) {
     resetGenOverlay();
     alert((state.language==="en" ? "Generation request failed: " : "生成请求失败: ") + e.message);
@@ -1861,14 +2648,18 @@ function showResearcherGenCompletion() {
 }
 
 async function shareToResearcherCollection(entryType) {
-  if (!state.genResult) return;
+  var planA = state.researcherPlanAUrl || "";
+  var planB = state.researcherPlanBUrl || "";
+  if (!planA || !planB) return;
   var postData = {
-    prompt: state.genResult.prompt,
-    image_url: state.genResult.image_url,
-    original_pano: state.currentPoint ? state.currentPoint.image_url : "",
+    prompt: [state.researcherPlanAPrompt, state.researcherPlanBPrompt].filter(Boolean).join("\n---\n") || state.genResult.prompt,
+    image_url: planB || planA || state.genResult.image_url,
+    original_pano: state.researcherPlanOriginalPano || (state.currentPoint ? state.currentPoint.image_url : ""),
     point_id: state.currentPoint ? state.currentPoint.id : "",
     selections: state.designSelections || {},
-    source: entryType || "researcher"
+    source: "researcher_agent",
+    plan_a_url: planA,
+    plan_b_url: planB
   };
   try {
     var resp = await fetch("/api/community/posts", {
@@ -1877,11 +2668,13 @@ async function shareToResearcherCollection(entryType) {
       body: JSON.stringify(postData)
     });
     if (!resp.ok) { console.warn("Researcher auto-share failed:", await resp.text()); return; }
+    state.researcherPlanAUrl = null; state.researcherPlanBUrl = null;
+    state.researcherPlanAPrompt = ""; state.researcherPlanBPrompt = ""; state.researcherPlanOriginalPano = "";
     if (state.route === "researcher") renderResearcherGallery();
   } catch(e) { console.warn("Researcher auto-share error:", e); }
 }
 
-function startProjectPollingWithResearcherShare(projectId) {
+function startProjectPollingWithResearcherShare(projectId, planRole) {
   if (state.activeProjects[projectId] && state.activeProjects[projectId]._timer) {
     clearInterval(state.activeProjects[projectId]._timer);
   }
@@ -1898,16 +2691,32 @@ function startProjectPollingWithResearcherShare(projectId) {
         clearInterval(timer);
         state.activeProjects[projectId]._timer = null;
         state.genResult = { image_url: proj.result_url, prompt: proj.prompt };
-        if (state.genProjectId === projectId) {
-          showResearcherGenCompletion();
+        if (planRole === "plan_a") {
+          state.researcherPlanAUrl = proj.result_url;
+          state.researcherPlanAPrompt = proj.prompt;
+          state.researcherPlanOriginalPano = proj.panorama_url || state.researcherPlanOriginalPano || (state.currentPoint ? state.currentPoint.image_url : "");
+          renderAgentMessage("方案A已生成，等待方案B完成后一起进入研究员画廊。");
+          await shareToResearcherCollection("researcher_agent");
+        } else if (planRole === "plan_b") {
+          state.researcherPlanBUrl = proj.result_url;
+          state.researcherPlanBPrompt = proj.prompt;
+          if (state.genProjectId === projectId) showResearcherGenCompletion();
+          await shareToResearcherCollection("researcher_agent");
+        } else {
+          if (state.genProjectId === projectId) showResearcherGenCompletion();
+          await shareToResearcherCollection(entryType);
         }
-        await shareToResearcherCollection(entryType);
         if (state.currentPoint && proj.result_url && state.genProjectId === projectId) {
           try { window.loadPanorama && window.loadPanorama(proj.result_url); } catch(e) {}
         }
       } else if (proj.status === "failed") {
         clearInterval(timer);
         state.activeProjects[projectId]._timer = null;
+        if (planRole === "plan_a") {
+          state.researcherPlanAUrl = "";
+          var bottom = document.getElementById("agent-bottom");
+          if (bottom) bottom.innerHTML = '<button class="btn btn-primary btn-sm" onclick="startResearcherDirect()" style="width:100%;">重新生成方案A</button>';
+        }
         if (state.genProjectId === projectId) {
           resetGenOverlay();
           state.genProjectId = null;
@@ -2113,14 +2922,19 @@ function editMore() {
 async function shareToCommunity() {
   if (!state.loggedIn) { navigate("auth"); return; }
   if (!state.genResult) return;
+  if (state.researcherMode || state.researcherSubMode === "agent" || state.researcherSubMode === "direct" || state.designFlowMode === "researcher_agent" || state.designFlowMode === "researcher_direct") {
+    await shareToResearcherCollection("researcher_agent");
+    navigate("researcher");
+    return;
+  }
   const originalUrl = state.genResult.image_url;
   const prompt = state.genResult.prompt;
 
   // Determine source based on mode
   var postSource = "game";
   var navTarget = "community";
-  if (state.researcherMode) {
-    postSource = state.researcherSubMode === "agent" ? "researcher_agent" : "researcher";
+  if (state.researcherMode || state.researcherSubMode === "agent" || state.researcherSubMode === "direct" || state.designFlowMode === "researcher_agent") {
+    postSource = state.researcherSubMode === "agent" || state.designFlowMode === "researcher_agent" ? "researcher_agent" : "researcher";
     navTarget = "researcher";
   }
 
@@ -2185,10 +2999,48 @@ async function renderCommunity(page) {
   } else {
     grid.innerHTML = posts.map(function(p) {
       var delBtn = state.isAdmin ? '<button data-delete="' + p.id + '" onclick="event.stopPropagation();if(confirm(\'确认删除？\')){fetch(\'/api/community/posts/' + p.id + '\',{method:\'DELETE\'}).then(function(r){return r.json()}).then(function(d){if(d.error)alert(d.error);else location.reload();})}" style="position:absolute;top:6px;right:6px;width:28px;height:28px;border-radius:50%;border:2px solid #fff;background:rgba(255,0,0,.85);color:#fff;cursor:pointer;font-size:16px;line-height:1;z-index:10;pointer-events:auto;">×</button>' : '';
+
+      // 检查是否有方案A和方案B
+      var hasPlans = p.plan_a_url && p.plan_b_url;
+      var compareHTML = '';
+
+      if (hasPlans) {
+        var origThumb = p.original_pano ? (p.original_pano.startsWith("http") ? p.original_pano : "/thumb" + p.original_pano) : "";
+        var planAThumb = p.plan_a_url ? (p.plan_a_url.startsWith("http") ? p.plan_a_url : "/thumb" + p.plan_a_url) : "";
+        var planBThumb = p.plan_b_url ? (p.plan_b_url.startsWith("http") ? p.plan_b_url : "/thumb" + p.plan_b_url) : "";
+
+        compareHTML = `
+          <div class="compare-images">
+            <div class="compare-thumb ${!origThumb ? 'compare-thumb-empty' : ''}" onclick="if(this.src) window.open(this.src)" title="原始全景图">
+              <img src="${origThumb || 'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22160%22 height=%22120%22><rect fill=%22%23333%22 width=%22160%22 height=%22120%22/><text x=%2280%22 y=%2214%22 text-anchor=%22middle%22 font-size=%2212%22 fill=%22%23666%22>N/A</text></svg>'}" alt="原图">
+              <span style="font-size:10px;color:rgba(255,255,255,.5);">原图</span>
+            </div>
+            <div class="compare-thumb" onclick="if(this.src) window.open(this.src)" title="方案A">
+              <img src="${planAThumb || 'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22160%22 height=%22120%22><rect fill=%22%23333%22 width=%22160%22 height=%22120%22/><text x=%2280%22 y=%2214%22 text-anchor=%22middle%22 font-size=%2212%22 fill=%22%23666%22>N/A</text></svg>'}" alt="方案A">
+              <span style="font-size:10px;color:rgba(255,255,255,.5);">方案A</span>
+            </div>
+            <div class="compare-thumb" onclick="if(this.src) window.open(this.src)" title="方案B">
+              <img src="${planBThumb || 'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22160%22 height=%22120%22><rect fill=%22%23333%22 width=%22160%22 height=%22120%22/><text x=%2280%22 y=%2214%22 text-anchor=%22middle%22 font-size=%2212%22 fill=%22%23666%22>N/A</text></svg>'}" alt="方案B">
+              <span style="font-size:10px;color:rgba(255,255,255,.5);">方案B</span>
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;margin-top:8px;">
+            <button class="compare-vote-btn" onclick="voteForPlan('${p.id}', 'plan_a')" ${state.communityVotes[p.id]?.plan_a ? 'class="voted"' : ''}>
+              A更好 ${state.communityVotes[p.id]?.plan_a ? '✓' : ''}
+            </button>
+            <button class="compare-vote-btn" onclick="voteForPlan('${p.id}', 'plan_b')" ${state.communityVotes[p.id]?.plan_b ? 'class="voted"' : ''}>
+              B更好 ${state.communityVotes[p.id]?.plan_b ? '✓' : ''}
+            </button>
+          </div>
+        `;
+      }
+
       var imgUrl = p.image_url || "";
       var thumbSrc = (imgUrl.startsWith("http://") || imgUrl.startsWith("https://")) ? imgUrl : "/thumb" + imgUrl;
       return '<div class="community-card" style="position:relative;" data-pano="' + p.id + '" style="cursor:pointer;">' +
+        (hasPlans ? '<div style="position:absolute;top:6px;left:6px;background:rgba(0,0,0,.6);color:#fff;font-size:10px;padding:2px 6px;border-radius:4px;">对比</div>' : '') +
         '<img src="' + thumbSrc + '" alt="design" loading="lazy" onerror="this.src=\'data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%22300%22 height=%22180%22><rect fill=%22%231a1030%22 width=%22300%22 height=%22180%22/><text fill=%22%23aaa%22 x=%22150%22 y=%2295%22 text-anchor=%22middle%22 font-size=%2214%22>Image N/A</text></svg>\'">' +
+        compareHTML +
         '<div class="card-body">' +
           '<div class="card-prompt">' + (p.prompt||"") + '</div>' +
           '<div class="card-meta">' +
@@ -2326,6 +3178,8 @@ async function viewProjectResult(projectId, resultUrl, lat, lon) {
       state.systemPrompt = proj?.prompt || "";
       // Show agent sidebar and result actions
       document.getElementById("agent-sidebar").classList.add("open");
+      // Hide pano-close-btn when showing result in agent sidebar
+      document.getElementById("pano-close-btn").classList.remove("show");
       document.getElementById("gen-result-actions").style.display = "block";
       // Set up the panorama as currentPoint for edit/share
       if (state.currentPoint) {
@@ -2431,7 +3285,7 @@ function loadPanorama(url) {
     loadingEl.classList.remove("show");
     const hint = document.getElementById("pano-hint");
     hint.classList.add("show"); hint.classList.remove("fade");
-    setTimeout(()=>hint.classList.add("fade"),5000);
+    setTimeout(()=>hint.classList.add("fade"),12000);
   }, undefined, ()=>{
     loadingText.textContent = "Load failed";
   });
@@ -2507,6 +3361,7 @@ function openPano(url,id,lat,lon){
 
   initPano();
   window.state.currentPoint = {image_url:url,id,lat,lon};
+  window.state.selectedPoint = {image_url:url,id,lat,lon};
   document.getElementById("pano-layer").classList.add("active");
   document.getElementById("mode-toggle").style.display = "flex";
 
@@ -2535,9 +3390,13 @@ function openPano(url,id,lat,lon){
   // Show agent sidebar for design mode OR researcher mode
   if (isResearcher) {
     document.getElementById("agent-sidebar").classList.add("open");
+    // Hide pano-close-btn when agent sidebar is open
+    document.getElementById("pano-close-btn").classList.remove("show");
     showResearcherEntryPanel();
   } else if (isDesign) {
     document.getElementById("agent-sidebar").classList.add("open");
+    // Hide pano-close-btn when agent sidebar is open
+    document.getElementById("pano-close-btn").classList.remove("show");
     startAgent();
   }
 
@@ -2555,6 +3414,7 @@ window.openPano = openPano;
 window._openPano = openPano;
 
 function closePano(){
+  var shouldReturnToCompare = state._returnToResearcherCompare;
   document.getElementById("pano-layer").classList.remove("active");
   document.getElementById("pano-controls").classList.remove("show");
   document.getElementById("pano-close-btn").classList.remove("show");
@@ -2569,8 +3429,14 @@ function closePano(){
   clearNavSprites();hoveredSprite=null;
   window.state.currentPoint=null;
   window.state.mode = "explore";
-  window.state.researcherMode = false;
-  window.state.researcherSubMode = null;
+  if (shouldReturnToCompare) {
+    window.state.researcherMode = !!state._prevResearcherModeForGalleryPano;
+    state._returnToResearcherCompare = false;
+    setTimeout(function(){ document.getElementById("researcher-compare-overlay").style.display = "flex"; }, 50);
+  } else {
+    window.state.researcherMode = false;
+    window.state.researcherSubMode = null;
+  }
   panoState.autoRotate=true;
   document.getElementById("btn-auto").classList.add("active");
   cancelGeneration();
@@ -2638,6 +3504,10 @@ document.getElementById("pano-canvas-wrap").addEventListener("touchend",()=>{pan
 
 function closeAgentSidebar() {
   document.getElementById("agent-sidebar").classList.remove("open");
+  // Show pano-close-btn when agent sidebar is closed
+  if (state.currentPoint) {
+    document.getElementById("pano-close-btn").classList.add("show");
+  }
 }
 window.closeAgentSidebar = closeAgentSidebar;
 
@@ -2779,13 +3649,22 @@ commCanvas.addEventListener("contextmenu", (e) => e.preventDefault());
     state.route = r;
   }
   renderPage();
+  // Force hide tutorial elements on page load
+  setTimeout(() => {
+    const overlay = document.getElementById("tutorial-overlay");
+    const spotlight = document.getElementById("tutorial-spotlight");
+    const card = document.getElementById("tutorial-card");
+    if (overlay) overlay.classList.remove("show");
+    if (spotlight) spotlight.style.display = "none";
+    if (card) card.style.display = "none";
+  }, 100);
 })();
 </script>
 
 <!-- ════ TUTORIAL OVERLAY ════ -->
 <div id="tutorial-overlay"></div>
-<div class="tutorial-spotlight" id="tutorial-spotlight"></div>
-<div class="tutorial-card" id="tutorial-card">
+<div class="tutorial-spotlight" id="tutorial-spotlight" style="display:none;"></div>
+<div class="tutorial-card" id="tutorial-card" style="display:none;">
   <div class="tutorial-step-num" id="tut-step-num"></div>
   <div class="tutorial-title" id="tut-title"></div>
   <div class="tutorial-desc" id="tut-desc"></div>

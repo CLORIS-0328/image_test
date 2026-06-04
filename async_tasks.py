@@ -178,7 +178,20 @@ def call_llm_async(messages, model, base_url, api_key, max_tokens=800, temperatu
     }, json=payload, timeout=120)
     if resp.status_code != 200:
         raise Exception(f"LLM API error {resp.status_code}: {resp.text[:200]}")
-    return resp.json()["choices"][0]["message"]["content"]
+    try:
+        data = resp.json()
+    except ValueError as exc:
+        raise Exception(
+            f"LLM API returned non-JSON response from {url}: "
+            f"{resp.text[:200]!r}"
+        ) from exc
+    try:
+        return data["choices"][0]["message"]["content"]
+    except (KeyError, IndexError, TypeError) as exc:
+        raise Exception(
+            "LLM API returned an unexpected response shape: "
+            f"{json.dumps(data, ensure_ascii=False)[:500]}"
+        ) from exc
 
 
 def submit_llm_task(messages, model, base_url, api_key, max_tokens=800, temperature=0.8):
