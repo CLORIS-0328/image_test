@@ -10,11 +10,12 @@ import secrets
 from io import BytesIO
 from functools import wraps
 import threading
+import sqlite3
 
 from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 
-from flask import Flask, request, jsonify, render_template, send_from_directory, session
+from flask import Flask, request, jsonify, render_template, send_from_directory, session, redirect, url_for
 import requests
 import bcrypt
 from PIL import Image
@@ -41,6 +42,7 @@ from database import (
 from rate_limit import check_rate_limit
 from async_tasks import submit_llm_task, get_task_result, cleanup_old_tasks
 from carbon_eval import build_comparison_messages, parse_carbon_response
+from database import DB_PATH
 
 app = Flask(__name__)
 
@@ -473,13 +475,18 @@ def generate_image():
 
     image_urls = None
     image_file = request.files.get("file")
-    if image_file and image_file.filename:
+    if plan_role in ("plan_a", "plan_b"):
+        image_urls = None
+    elif image_file and image_file.filename:
         image_data = image_file.read()
         try:
             public_url = _upload_to_hosting(image_data, image_file.filename)
             image_urls = [public_url]
         except requests.RequestException as e:
             return jsonify({"error": f"图床上传失败: {str(e)}"}), 500
+
+    if panorama_url and not image_urls:
+        return jsonify({"error": "当前全景图未能作为参考图上传，请重新选择地图点后再生成"}), 400
 
     try:
         result = _submit_task(prompt, size, image_urls)
@@ -819,6 +826,7 @@ class AgentSession:
         self.panorama_url = ""
         self.messages = []
         self.goal_fields = {"domain": None, "style": None, "elements": None, "atmosphere": None, "special": None}
+        self.selections = []
         self.round = 0
         self.phase = "guiding"
         self.final_prompt = ""
@@ -834,6 +842,7 @@ class AgentSession:
         data = {
             "id": self.id, "panorama_url": self.panorama_url,
             "messages": self.messages, "goal_fields": self.goal_fields,
+            "selections": self.selections,
             "round": self.round, "phase": self.phase,
             "final_prompt": self.final_prompt, "design_summary": self.design_summary,
             "lang": self.lang, "last_active": self.last_active,
@@ -858,6 +867,7 @@ class AgentSession:
             sess.panorama_url = data.get("panorama_url", "")
             sess.messages = data.get("messages", [])
             sess.goal_fields = data.get("goal_fields", {})
+            sess.selections = data.get("selections", [])
             sess.round = data.get("round", 0)
             sess.phase = data.get("phase", "guiding")
             sess.final_prompt = data.get("final_prompt", "")
@@ -899,39 +909,36 @@ SYSTEM_PROMPT = """你是"小清"，一个校园设计助手 Agent。你的任�
 ## 当前场景
 用户上传了一张 360° 全景图（equirectangular 投影）。请先仔细分析图中内容。
 
-## 对话规则（三轮引导）
-- 第1轮：描述当前场景（2-3句话，热情语气），给出3-5个天马行空的创意设计方向供选择。同时填充domain，并可初步填充style和elements。
-- 第2轮：根据用户选择深入细化，问1-2个具体问题，给出新选项（3-5个）。补充style、elements、atmosphere。
-- 第3轮：整合前两轮信息，生成设计概念总结并请求确认。格式严格如下：
-  "以下是我根据你的想法整理的设计概念，你看一下是否符合你的想法：
-
-  【设计概念总结】
-  （用2-3段话总结设计概念，包括主题定位、风格色调、具体元素和氛围）
-
-  如果没问题，请点击「确认并生成」；如果还想调整，请告诉我你想改什么。"
-  同时给出两个选项：["确认并生成", "继续修改"]
-
-- 如果用户选择「继续修改」，进入额外轮次：根据用户反馈调整概念，再次展示总结和确认按钮。
+## 对话规则（四轮动态研究员卡片引导）
+- 必须严格进行 4 轮选择，每轮都要先结合当前全景图场景特征提出建议，并且 options 必须正好给出 5 个动态卡片选项。
+- 每个选项必须根据当前全景图和前面选择动态生成，不同全景图不能给完全固定模板。
+- 每个 option 字符串必须包含「一个表情符号 + 一个英文关键词 + 简短中文说明」，例如："🌿 GROVE：增加林荫绿岛"。
+- 第1轮：基于当前全景图空间问题，提出 5 个整体设计方向/主题。填充 domain。
+- 第2轮：根据第1轮选择，提出 5 个空间功能/元素植入选项。补充 style 和 elements。
+- 第3轮：根据前两轮选择，提出 5 个材料/色彩/生态策略。补充 atmosphere。
+- 第4轮：根据前三轮选择，提出 5 个最终氛围/表达策略。填充 special 并完成所有字段。
+- 研究者完成第4轮选择后，系统会自动汇总四轮卡片内容并调用生图接口；你无需再要求确认。
 
 ## 输出格式（极其重要：必须严格返回以下JSON格式）
 你的整个回复必须是一个纯JSON对象，可直接用json.loads()解析。不要输出任何JSON之外的文字。
 
 返回格式：
 {
-  "text": "你对用户说的话（中文，2-3句话，热情语气）。注意：不要在这里列出选项，选项会单独以卡片形式展示给用户。",
-  "options": ["选项1", "选项2", "选项3"],
+  "text": "你对研究者说的话（中文，2-3句话，热情语气）。注意：不要在这里列出选项，选项会单独以卡片形式展示给用户。",
+  "options": ["选项1", "选项2", "选项3", "选项4", "选项5"],
   "goal": {"domain": "英文描述或null", "style": "英文描述或null", "elements": "英文描述或null", "atmosphere": "英文描述或null", "special": "英文描述或null"}
 }
 
 字段说明：
-- text: 你对用户说的完整内容（中文），不要包含选项编号或列表。选项由options字段单独提供。
-- options: 字符串数组，3-5个选项（确认轮给["确认并生成", "继续修改"]）。每个选项简洁明了（10字以内）。
-- goal: 设计目标对象，所有值用英文填写。第1轮填domain（可初步填style/elements），第2轮补充style/elements/atmosphere，第3轮填special并完成所有字段。尚未确定的字段填null。
+- text: 你对研究者说的完整内容（中文），不要包含选项编号或列表。选项由options字段单独提供。
+- options: 字符串数组，必须正好 5 个选项。每个选项必须是「表情 + 英文关键词 + 中文说明」格式，适合作为研究员卡片标题。
+- goal: 设计目标对象，所有值用英文填写。第1轮填domain，第2轮补充style/elements，第3轮补充atmosphere，第4轮填special并完成所有字段。尚未确定的字段填null。
 
 ## 限制
-- 每轮只给3-5个选项（确认轮给2个）
+- 每轮必须正好给 5 个选项
 - 用中文交流
-- 选项简洁明了，不要与text内容重复
+- 选项必须包含表情符号和英文关键词，不要返回普通句子按钮
+- 不要输出「确认并生成」或「继续修改」作为选项
 - 如果设计概念中需要添加学校名称元素，必须使用完整全称：「清华大学深圳国际研究生院」，不可缩写或省略
 - 全景图是360° equirectangular投影，生成图像时必须确保画面左右边缘完全无缝衔接（元素、色彩、光影在左边缘和右边缘处完美对应），避免出现画面割裂"""
 
@@ -940,39 +947,36 @@ SYSTEM_PROMPT_EN = """You are "Xiaoqing", a campus design assistant agent for Ts
 ## Current Scene
 The user has uploaded a 360° equirectangular panorama. Analyze the image carefully first.
 
-## Conversation Rules (3 Rounds)
-- Round 1: Describe the current scene (2-3 sentences, enthusiastic tone) and suggest 3-5 creative design directions. Fill domain, and can preliminarily fill style/elements.
-- Round 2: Go deeper based on user choices. Ask 1-2 specific questions, offer 3-5 new options. Supplement style, elements, and atmosphere.
-- Round 3: Synthesize all information and present a design concept summary for confirmation. Use this format:
-  "Here is the design concept I've put together based on your ideas — let me know if it matches your vision:
-
-  【Design Concept Summary】
-  (Summarize the design concept in 2-3 paragraphs covering theme, style, elements, and atmosphere)
-
-  If everything looks good, click 'Confirm & Generate'. If you'd like adjustments, tell me what to change."
-  Options for this round: ["Confirm & Generate", "Continue Editing"]
-
-- If the user chooses 'Continue Editing', enter an extra round: adjust the concept based on feedback and present the summary again.
+## Conversation Rules (4 Dynamic Researcher Card Selection Rounds)
+- You must strictly run 4 rounds of selection. Each round must respond to the current panorama scene and return exactly 5 dynamic card options.
+- Each option must be generated based on the current panorama and previous selections. Do not reuse a fixed template for every panorama.
+- Each option string must contain "one emoji + one English keyword + a short Chinese explanation", for example: "🌿 GROVE：增加林荫绿岛".
+- Round 1: Based on the current panorama's spatial issues, suggest 5 overall design directions/themes. Fill domain.
+- Round 2: Based on Round 1 selection, suggest 5 spatial function/element insertion options. Supplement style and elements.
+- Round 3: Based on previous selections, suggest 5 material/color/ecological strategies. Supplement atmosphere.
+- Round 4: Based on the first three choices, suggest 5 final atmosphere/expression strategies. Fill special and complete all fields.
+- After the researcher completes Round 4, the system will automatically summarize the four card choices and call image generation; you do not need to ask for confirmation.
 
 ## Output Format (CRITICAL: You MUST return strictly valid JSON)
 Your entire response must be a pure JSON object parseable by json.loads(). Do NOT output any text outside the JSON.
 
 Format:
 {
-  "text": "Your spoken message to the user (in English, 2-3 sentences, enthusiastic tone). Do NOT list options here — options are displayed separately as cards.",
-  "options": ["Option 1", "Option 2", "Option 3"],
+  "text": "Your spoken message to the researcher (in English, 2-3 sentences, enthusiastic tone). Do NOT list options here — options are displayed separately as cards.",
+  "options": ["Option 1", "Option 2", "Option 3", "Option 4", "Option 5"],
   "goal": {"domain": "English description or null", "style": "English description or null", "elements": "English description or null", "atmosphere": "English description or null", "special": "English description or null"}
 }
 
 Field Notes:
-- text: Your complete message to the user (in English). Do not include numbered options — they go in the options field.
-- options: String array, 3-5 options (use ["Confirm & Generate", "Continue Editing"] for the confirmation round). Keep each option concise (under 30 characters).
-- goal: Design goals object. All values in English. Round 1: fill domain (can preliminarily fill style/elements). Round 2: supplement style/elements/atmosphere. Round 3: fill special and complete all fields. Use null for undetermined fields.
+- text: Your complete message to the researcher (in English). Do not include numbered options — they go in the options field.
+- options: String array with exactly 5 options. Each option must follow the format "emoji + English keyword + short Chinese explanation", suitable as a researcher card title.
+- goal: Design goals object. All values in English. Round 1: fill domain. Round 2: supplement style/elements. Round 3: supplement atmosphere. Round 4: fill special and complete all fields. Use null for undetermined fields.
 
 ## Constraints
-- 3-5 options per round (2 for the confirmation round)
-- Communicate in English
-- Keep options concise and distinct from the text content
+- Exactly 5 options per round
+- Communicate in Chinese for text, while card keywords must be English
+- Every option must include an emoji and an English keyword; do not return plain sentence buttons
+- Do not output "Confirm & Generate" or "Continue Editing" as options
 - If the design requires a school name, use the full name: 'Tsinghua Shenzhen International Graduate School'
 - The panorama is a 360° equirectangular projection: the generated image must have seamless continuity at left/right edges (elements, colors, lighting, shadows must match perfectly across the seam)"""
 
@@ -1039,9 +1043,11 @@ def _parse_agent_json(text):
     return text.strip(), _extract_options(text), {}
 
 
-def _compile_final_prompt(goal_fields):
-    """Compile goal_fields into English image generation prompt."""
+def _compile_final_prompt(goal_fields, selections=None):
+    """Compile goal_fields and card selections into English image generation prompt."""
     parts = ["Transform this equirectangular 360-degree panorama photo at Tsinghua SIGS campus."]
+    if selections:
+        parts.append("Researcher card choices: " + "; ".join(selections) + ".")
     mapping = [
         ("domain", "Domain focus: {}."),
         ("style", "Apply {} style."),
@@ -1117,6 +1123,7 @@ def agent_chat():
             is_en = sess.lang == "en"
             sess.messages = [{"role": "system", "content": SYSTEM_PROMPT_EN if is_en else SYSTEM_PROMPT}]
             sess.goal_fields = {"domain": None, "style": None, "elements": None, "atmosphere": None, "special": None}
+            sess.selections = []
             sess.round = 1
             sess.phase = "guiding"
             sess.final_prompt = ""
@@ -1155,15 +1162,37 @@ def agent_chat():
             sess.last_active = time.time()
             if not msg:
                 return jsonify({"error": "message is required"}), 400
-            sess.round += 1
+            sess.selections.append(msg)
             is_en = sess.lang == "en"
-            round_hint = ""
-            if sess.round == 3:
-                round_hint = ("\n[This is Round 3 / the final round. Synthesize all information, output the design concept summary, and ask the user to confirm.]"
-                             if is_en else "\n[这是第3轮/最后一轮，请整合所有信息，输出设计概念总结并请求用户确认。]")
-            elif sess.round > 3:
-                round_hint = ("\n[This is an extra revision round. Adjust the design concept based on user feedback, then present the summary and confirm options again.]"
-                             if is_en else "\n[这是额外修改轮次，请根据用户反馈调整设计概念，然后再次展示总结和确认选项。]")
+
+            # After the fourth card selection, compile the final prompt immediately.
+            if sess.round >= 4:
+                sess.phase = "confirmed"
+                sess.design_summary = (
+                    "Researcher selected cards: " + " / ".join(sess.selections)
+                    if is_en else "研究者选择卡片：" + " / ".join(sess.selections)
+                )
+                sess.final_prompt = _compile_final_prompt(sess.goal_fields, sess.selections)
+                sess.save()
+                return jsonify({
+                    "session_id": sess.id,
+                    "agent_text": "Four rounds are complete. I will generate the design based on your card choices."
+                                  if is_en else "四轮卡片选择已完成，我将根据你的选择生成设计图。",
+                    "round": sess.round,
+                    "phase": "confirmed",
+                    "design_summary": sess.design_summary,
+                    "final_prompt": sess.final_prompt,
+                    "options": [],
+                    "status": "completed",
+                    "auto_generate": True
+                })
+
+            sess.round += 1
+            round_hint = (
+                f"\n[The researcher selected: {msg}. This is Round {sess.round} of 4. Return exactly 5 new card options based on this choice and the panorama. Do not ask for final confirmation.]"
+                if is_en else
+                f"\n[研究者选择了：{msg}。这是第{sess.round}轮/共4轮。请基于该选择和全景图继续提出正好5个新的卡片选项，不要要求最终确认。]"
+            )
             sess.messages.append({"role": "user", "content": msg + round_hint})
 
             # Submit async LLM task
@@ -1183,7 +1212,7 @@ def agent_chat():
                 return jsonify({"error": "Session not found"}), 404
             sess.last_active = time.time()
             sess.phase = "confirmed"
-            sess.final_prompt = _compile_final_prompt(sess.goal_fields)
+            sess.final_prompt = _compile_final_prompt(sess.goal_fields, sess.selections)
             confirm_msg = "Great, let's generate your design!" if sess.lang == "en" else "好的，开始生成你的设计！"
             sess.save()
             return jsonify({
@@ -1235,19 +1264,9 @@ def agent_chat():
                 if goal:
                     sess.goal_fields.update({k: v for k, v in goal.items() if v is not None})
 
-                # Check if this is the confirming phase (round 3+)
-                confirm_keywords = "Confirm & Generate" if sess.lang == "en" else "确认并生成"
-                is_confirming = sess.round >= 3 and (confirm_keywords in clean_text or confirm_keywords in str(options))
-                if is_confirming:
-                    sess.phase = "confirming"
-                    sess.design_summary = clean_text
-
-                # Only show option cards during the 5-round guided conversation
-                final_options = []
-                if is_confirming:
-                    final_options = ["Confirm & Generate", "Continue Editing"] if sess.lang == "en" else ["确认并生成", "继续修改"]
-                elif sess.round <= 5:
-                    final_options = options
+                # Keep this flow as three rounds of five selectable cards.
+                sess.phase = "guiding"
+                final_options = [str(opt) for opt in (options or []) if str(opt).strip()][:5]
 
                 sess.llm_task_id = None  # Clear task ID
                 sess.save()
@@ -1354,9 +1373,12 @@ def auth_login():
     return jsonify({"username": username, "message": "登录成功", "rate_limit_remaining": remaining})
 
 
-@app.route("/api/auth/logout", methods=["POST"])
+@app.route("/api/auth/logout", methods=["POST", "GET"])
 def auth_logout():
     session.pop("username", None)
+    # 兼容误触发 GET 的情况：浏览器直接访问时跳回登录页
+    if request.method == "GET":
+        return redirect(url_for("index", _anchor="auth"))
     return jsonify({"message": "已退出"})
 
 
@@ -1433,6 +1455,9 @@ def community_create_post():
         "selections": data.get("selections", {}),
         "timestamp": time.time(),
         "source": source,
+        "plan_a_url": data.get("plan_a_url", ""),
+        "plan_b_url": data.get("plan_b_url", ""),
+        "plan_choice": data.get("plan_choice", ""),
     }
     post = create_post(post)
     return jsonify(post)
@@ -1451,6 +1476,9 @@ def community_update_post(post_id):
     updates = {}
     if "image_url" in data:
         updates["image_url"] = data["image_url"]
+    for field in ("plan_a_url", "plan_b_url", "plan_choice"):
+        if field in data:
+            updates[field] = data[field]
     if updates:
         update_post(post_id, session["username"], updates)
         return jsonify(get_post(post_id))
@@ -1487,8 +1515,12 @@ def community_unlike_post(post_id):
 def community_delete_post(post_id):
     # get_user imported at top level
     u = get_user(session["username"])
-    if not u or not u.get("admin"):
-        return jsonify({"error": "需要管理员权限"}), 403
+    post = get_post(post_id)
+    if not post:
+        return jsonify({"error": "作品不存在"}), 404
+    is_researcher_post = post.get("source") in ("researcher", "researcher_agent")
+    if not u or (not u.get("admin") and not (u.get("researcher") and is_researcher_post)):
+        return jsonify({"error": "需要管理员权限或研究员权限"}), 403
     delete_post(post_id)
     return jsonify({"message": "已删除"})
 
@@ -1559,67 +1591,64 @@ def admin_set_researcher(username):
 @app.route("/api/projects", methods=["POST"])
 @_require_auth
 def create_project_route():
-    prompt = request.form.get("prompt", "").strip()
-    point_id = request.form.get("point_id", "")
-    point_lat = request.form.get("point_lat", "")
-    point_lon = request.form.get("point_lon", "")
-    panorama_url = request.form.get("panorama_url", "")
-    design_summary = request.form.get("design_summary", "")
-    size = request.form.get("size", "auto")
+    try:
+        prompt = request.form.get("prompt", "").strip()
+        point_id = request.form.get("point_id", "")
+        point_lat = request.form.get("point_lat", "")
+        point_lon = request.form.get("point_lon", "")
+        panorama_url = request.form.get("panorama_url", "")
+        design_summary = request.form.get("design_summary", "")
+        size = request.form.get("size", "auto")
 
-    if not prompt:
-        return jsonify({"error": "请输入提示词"}), 400
-    if not API_KEY:
-        return jsonify({"error": "未配置 API KEY"}), 500
+        if not prompt:
+            return jsonify({"error": "请输入提示词"}), 400
+        if not API_KEY:
+            return jsonify({"error": "未配置 API KEY"}), 500
+        if size not in VALID_SIZES:
+            return jsonify({"error": f"不支持的尺寸: {size}"}), 400
 
-    # Submit generation to 速创 API
-    image_urls = None
-    image_file = request.files.get("file")
-    panorama_file_url = request.form.get("panorama_file_url", "").strip()
+        image_urls = None
+        image_file = request.files.get("file")
+        panorama_file_url = request.form.get("panorama_file_url", "").strip()
 
-    if image_file and image_file.filename:
-        image_data = image_file.read()
-        try:
+        if image_file and image_file.filename:
+            image_data = image_file.read()
             public_url = _upload_to_hosting(image_data, image_file.filename)
             image_urls = [public_url]
-        except requests.RequestException as e:
-            return jsonify({"error": f"图床上传失败: {str(e)}"}), 500
-    elif panorama_file_url:
-        local_path = _safe_path(panorama_file_url)
-        if local_path and os.path.exists(local_path):
-            try:
-                with open(local_path, "rb") as f:
-                    image_data = f.read()
-                public_url = _upload_to_hosting(image_data, os.path.basename(local_path))
-                image_urls = [public_url]
-            except requests.RequestException as e:
-                return jsonify({"error": f"图床上传失败: {str(e)}"}), 500
+        elif panorama_file_url:
+            local_path = _safe_path(panorama_file_url)
+            if not local_path or not os.path.exists(local_path):
+                return jsonify({"error": f"当前全景图文件不存在，无法作为参考图生成: {panorama_file_url}"}), 400
+            with open(local_path, "rb") as f:
+                image_data = f.read()
+            public_url = _upload_to_hosting(image_data, os.path.basename(local_path))
+            image_urls = [public_url]
 
-    try:
         result = _submit_task(prompt, size, image_urls)
+        if result.get("code") != 200:
+            return jsonify({"error": result.get("msg", "提交任务失败"), "raw": result}), 500
+
+        task_id = result["data"]["id"]
+        project = {
+            "username": session["username"],
+            "point_id": point_id,
+            "point_lat": point_lat,
+            "point_lon": point_lon,
+            "panorama_url": panorama_url,
+            "prompt": prompt,
+            "design_summary": design_summary,
+            "task_id": task_id,
+            "status": "generating",
+            "result_url": None,
+            "created_at": datetime.datetime.now().isoformat()
+        }
+        project = create_project(project)
+        return jsonify(project)
     except requests.RequestException as e:
-        return jsonify({"error": f"API请求失败: {str(e)}"}), 500
-
-    if result.get("code") != 200:
-        return jsonify({"error": result.get("msg", "提交任务失败")}), 500
-
-    task_id = result["data"]["id"]
-    project = {
-        "username": session["username"],
-        "point_id": point_id,
-        "point_lat": point_lat,
-        "point_lon": point_lon,
-        "panorama_url": panorama_url,
-        "prompt": prompt,
-        "design_summary": design_summary,
-        "task_id": task_id,
-        "status": "generating",
-        "result_url": None,
-        "created_at": datetime.datetime.now().isoformat()
-    }
-
-    project = create_project(project)
-    return jsonify(project)
+        return jsonify({"error": f"外部API请求失败: {str(e)}"}), 500
+    except Exception as e:
+        app.logger.exception("create_project_route failed")
+        return jsonify({"error": f"创建生图任务失败: {type(e).__name__}: {str(e)}"}), 500
 
 
 @app.route("/api/projects", methods=["GET"])
@@ -1644,6 +1673,23 @@ def project_status(project_id):
             return jsonify(project)
 
         code = result.get("code")
+        if code == 403 and project.get("panorama_url"):
+            try:
+                fallback = _submit_task(project["prompt"], "auto", None)
+                if fallback.get("code") == 200 and fallback.get("data", {}).get("id"):
+                    new_task_id = fallback["data"]["id"]
+                    with sqlite3.connect(DB_PATH, timeout=30.0) as conn:
+                        conn.execute(
+                            "UPDATE projects SET task_id = ?, status = ? WHERE id = ? AND username = ?",
+                            (new_task_id, "generating", project_id, session["username"]),
+                        )
+                    project["task_id"] = new_task_id
+                    project["status"] = "generating"
+                    project["error"] = "图生图失败，已自动切换为文本生图重试"
+                    return jsonify(project)
+            except Exception as retry_err:
+                return jsonify({"status": "failed", "error": f"图生图失败，文本生图重试也失败: {retry_err}"})
+
         if code != 200:
             err_msg = result.get("msg", "查询失败")
             update_project_status(project_id, session["username"], "failed")

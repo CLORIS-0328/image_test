@@ -1,5 +1,7 @@
 import os
+from dotenv import load_dotenv
 
+load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"), override=True)
 API_KEY = os.environ.get("SUCHUANG_API_KEY", "")
 API_BASE = "https://api.wuyinkeji.com"
 

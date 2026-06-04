@@ -18,7 +18,7 @@ _local = threading.local()
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "app.db")
 
 # Whitelist of allowed fields for updates (prevents SQL injection)
-ALLOWED_POST_UPDATE_FIELDS = {'image_url', 'prompt'}
+ALLOWED_POST_UPDATE_FIELDS = {'image_url', 'prompt', 'plan_a_url', 'plan_b_url', 'plan_choice'}
 ALLOWED_PROJECT_UPDATE_FIELDS = {'status', 'result_url'}
 
 
@@ -80,6 +80,9 @@ def init_db():
                 timestamp REAL NOT NULL,
                 likes INTEGER DEFAULT 0,
                 source TEXT DEFAULT 'game',
+                plan_a_url TEXT,
+                plan_b_url TEXT,
+                plan_choice TEXT,
                 FOREIGN KEY (author) REFERENCES users(username)
             )
         """)
@@ -89,6 +92,11 @@ def init_db():
             cur.execute("ALTER TABLE community_posts ADD COLUMN source TEXT DEFAULT 'game'")
         except sqlite3.OperationalError:
             pass
+        for col in ("plan_a_url", "plan_b_url", "plan_choice"):
+            try:
+                cur.execute(f"ALTER TABLE community_posts ADD COLUMN {col} TEXT")
+            except sqlite3.OperationalError:
+                pass
 
         # Post likes table (many-to-many)
         cur.execute("""
@@ -307,12 +315,12 @@ def create_post(post_data: dict) -> dict:
     with get_db_cursor() as cur:
         cur.execute("""
             INSERT INTO community_posts
-            (id, author, prompt, image_url, original_pano, point_id, selections, timestamp, likes, source)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (id, author, prompt, image_url, original_pano, point_id, selections, timestamp, likes, source, plan_a_url, plan_b_url, plan_choice)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (post_id, post_data['author'], post_data['prompt'], post_data.get('image_url'),
               post_data.get('original_pano'), post_data.get('point_id'),
               json.dumps(post_data.get('selections', {})), post_data.get('timestamp', time.time()),
-              0, source))
+              0, source, post_data.get('plan_a_url'), post_data.get('plan_b_url'), post_data.get('plan_choice')))
     post_data['id'] = post_id
     post_data['likes'] = 0
     post_data['source'] = source
@@ -393,7 +401,7 @@ def get_researcher_posts(page: int = 1, per_page: int = 12) -> dict:
         total = cur.fetchone()['total']
         cur.execute(f"""
             SELECT id, author, prompt, image_url, original_pano, point_id,
-                   selections, timestamp, likes, source
+                   selections, timestamp, likes, source, plan_a_url, plan_b_url, plan_choice
             FROM community_posts
             WHERE {where}
             ORDER BY timestamp DESC
